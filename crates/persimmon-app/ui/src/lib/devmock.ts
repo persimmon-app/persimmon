@@ -1,64 +1,120 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Development only: when the UI runs in a plain browser (`npm run dev`,
-// outside Tauri), fake the app's commands with one row in every state, so
-// the queue can be looked at. Production builds leave this file out.
-import type { BatchView, RowView, SettingsView } from "./types";
-import { NOW, batch, presets } from "../test/fixtures";
+// outside Tauri), fake every command the app invokes, from the scenario the
+// page's URL names (scenarios.ts), and deliver events to the handlers pages
+// register, so every screen can be looked at in every state (UI-31).
+// Production builds leave this file out.
+import type { RowView } from "./types";
+import { scenario, type Scenario } from "./scenarios";
 
-const rows: RowView[] = [
-  { id: 1, rev: 1, note: null, inputs: ["/Users/me/Movies/interview-raw.mov"], path: "/Users/me/Movies/interview-raw.mov", name: "interview-raw.mov", from: "mov", to: "mp4", op: "convert", size: 1_400_000_000, output: "/Users/me/Movies/interview-raw.mp4", state: "running", fraction: 0.62 },
-  { id: 2, rev: 1, note: null, inputs: ["/Users/me/Pictures/hero.png"], path: "/Users/me/Pictures/hero.png", name: "hero.png", from: "png", to: "webp", op: "convert", size: 4_200_000, output: "/Users/me/Pictures/hero.webp", state: "done", outputSize: 480_000 },
-  { id: 3, rev: 1, note: null, inputs: ["/Users/me/Music/memo.wav"], path: "/Users/me/Music/memo.wav", name: "memo.wav", from: "wav", to: "mp3", op: "convert", size: 86_000_000, output: "/Users/me/Music/memo.mp3", state: "queued" },
-  { id: 4, rev: 1, note: null, inputs: ["/Users/me/Downloads/scan.tif"], path: "/Users/me/Downloads/scan.tif", name: "scan.tif", from: "tiff", to: "jpeg", op: "convert", size: 12_000_000, output: null, state: "failed", error: { code: "INPUT_NOT_FOUND", file: "/Users/me/Downloads/scan.tif", reason: "no such file", fix: null } },
-  { id: 5, rev: 1, note: null, inputs: ["/Users/me/Downloads/photos.zip"], path: "/Users/me/Downloads/photos.zip", name: "photos.zip", from: "zip", to: null, op: "extract", size: 31_000_000, output: "/Users/me/Downloads/photos", state: "cancelled" },
-  { id: 6, rev: 1, note: null, inputs: ["/Users/me/Pictures/huge.png"], path: "/Users/me/Pictures/huge.png", name: "huge.png", from: "png", to: "webp", op: "convert", size: 9_800_000, output: null, state: "failed", error: { code: "UNSUPPORTED_INPUT", file: "/Users/me/Pictures/huge.png", reason: "WebP can't be wider or taller than 16383 pixels (this image is 20000×12000)", fix: "Set a size limit of 16383 px or less, or pick PNG or JPEG." } },
-  { id: 8, rev: 1, note: null, inputs: ["/Users/me/Desktop/scan-1.png", "/Users/me/Desktop/scan-2.png", "/Users/me/Desktop/notes.pdf"], path: "/Users/me/Desktop/scan-1.png", name: "merged.pdf", from: null, to: "pdf", op: "merge", size: 5_200_000, output: "/Users/me/Desktop/merged.pdf", state: "queued" },
-  { id: 9, rev: 1, note: "Saved to ~/Downloads/Persimmon — the original's folder isn't writable", inputs: ["/Users/me/Library/Mail/x/Invoice.png"], path: "/Users/me/Library/Mail/x/Invoice.png", name: "Invoice.png", from: "png", to: "jpeg", op: "convert", size: 900_000, output: "/Users/me/Downloads/Persimmon/Invoice.jpg", state: "done", outputSize: 210_000 },
-  { id: 7, rev: 1, note: null, inputs: ["/Users/me/Pictures/small.jpg"], path: "/Users/me/Pictures/small.jpg", name: "small.jpg", from: "jpeg", to: "jpeg", op: "compress", size: 120_000, output: null, state: "notSmaller" },
-];
+type Handler = (e: { event: string; id: number; payload: unknown }) => void;
+const callbacks = new Map<number, Handler>();
+const listeners: { event: string; handler: number }[] = [];
 
-const settings: SettingsView = {
-  output: { mode: "beside" }, fallback: "/Users/me/Downloads/Persimmon", mode: "convert", dropWindow: false, preset: null,
-  outputLabel: "beside original", fallbackLabel: "~/Downloads/Persimmon", startAtLogin: false, wheel: false, wheelRecent: [], firstRunSeen: false, wheelTipSeen: false, newInstall: false,
-};
+function commandsFor(s: Scenario): Record<string, (a: Record<string, unknown>) => unknown> {
+  const settings = s.settings;
+  const rows = () => s.rows;
+  const rules = () => s.rules;
+  return {
+    // The queue.
+    queue_rows: rows,
+    add_paths: () => [],
+    pick_files: () => [],
+    drop_paths: () => [],
+    set_target: () => ({ changed: [], skipped: 2 }),
+    targets: () => ["avif", "jpeg", "mp3", "mp4", "png", "tiff", "webp"],
+    remove_rows: (a) => a.ids,
+    start: () => null,
+    cancel_row: () => true,
+    retry_row: () => null,
+    reveal_row: () => null,
+    reorder_input: () => null,
+    remove_input: () => null,
+    quit_now: () => null,
+    // The wheel.
+    wheel_drop: () => null,
+    wheel_pick: () => null,
+    // Settings.
+    get_settings: () => settings,
+    set_mode: (a) => ({ ...settings, mode: a.mode }),
+    set_output_beside: () => settings,
+    choose_output_folder: () => settings,
+    choose_fallback_folder: () => settings,
+    toggle_drop_window: () => true,
+    open_settings: () => null,
+    set_drop_window_at_launch: (a) => ({ ...settings, dropWindow: a.on }),
+    set_wheel: (a) => ({ ...settings, wheel: a.on }),
+    dismiss_card: (a) => (a.card === "firstRun" ? { ...settings, firstRunSeen: true, wheelTipSeen: true } : { ...settings, wheelTipSeen: true }),
+    set_start_at_login: (a) => ({ ...settings, startAtLogin: a.on }),
+    open_sources: () => true,
+    open_licences: () => false,
+    open_keyboard_shortcuts: () => true,
+    engines: () => s.engines,
+    // Presets.
+    presets: () => s.presets,
+    use_preset: (a) => ({ ...settings, preset: a.id }),
+    apply_preset: () => [],
+    save_preset: () => s.presets,
+    delete_preset: () => s.presets,
+    // History.
+    history: (a) => (a.filter === "undoable" ? s.history.filter((b) => b.undoable) : s.history),
+    undo_batch: () => ({ trashed: 1, restored: 0, skipped: ["hero.webp was changed or moved since it was converted, so it was left alone"] }),
+    undo_last: () => ({ trashed: 1, restored: 0, skipped: [] }),
+    clear_history: () => true,
+    retry_item: () => [],
+    reveal_path: () => null,
+    // Watch folders.
+    watch_rules: rules,
+    watch_targets: () => ["jpeg", "mp4", "pdf", "png", "webp"],
+    watch_patterns: () => "*.jpg,*.png",
+    pick_watch_folder: () => "/Users/me/Inbox",
+    new_rule: (a) => ({ rule: { ...rules()[0] ?? {}, id: "new", folder: a.folder, target: a.target }, command: `prsm watch ${a.folder} --to ${a.target}`, existing: 0 }),
+    rule_draft: (a) => ({ rule: a.rule, command: "prsm watch …", existing: 0 }),
+    save_rule: rules,
+    toggle_rule: rules,
+    remove_rule: (a) => rules().filter((r) => r.id !== a.id),
+    scan_rule: () => null,
+    copy_command: () => true,
+    notifications: () => s.notifications,
+    open_notification_settings: () => true,
+  };
+}
 
-const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
-  get_settings: () => settings,
-  presets: () => presets,
-  use_preset: (a) => ({ ...settings, preset: a.id }),
-  apply_preset: () => [],
-  history: (a): BatchView[] => {
-    const all = [
-      batch({ id: "today" }),
-      batch({ id: "yesterday", finished: NOW - 86_400, started: NOW - 86_470, undoable: false, undone: true, source: "drop" }),
-      batch({ id: "older", finished: NOW - 3 * 86_400, started: NOW - 3 * 86_400 - 40, preset: null, source: "opened" }),
-    ];
-    return a.filter === "undoable" ? all.filter((b) => b.undoable) : all;
-  },
-  undo_last: () => ({ trashed: 1, restored: 0, skipped: [] }),
-  undo_batch: () => ({ trashed: 1, restored: 0, skipped: ["hero.webp was changed or moved since it was converted, so it was left alone"] }),
-  engines: () => ({ ffmpeg: { path: "/opt/homebrew/bin/ffmpeg", version: "8.1.2" }, ffmpegError: null, images: true, rar: true, version: "0.1.0", hardware: ["H.264", "HEVC"] }),
-  open_licences: () => false,
-  open_sources: () => true,
-  set_mode: (a) => ({ ...settings, mode: a.mode }),
-  queue_rows: () => rows,
-  targets: () => ["avif", "jpeg", "mp3", "mp4", "png", "tiff", "webp"],
-  set_target: () => ({ changed: [], skipped: 2 }),
-  remove_rows: (a) => a.ids,
-  add_paths: () => [],
-  pick_files: () => [],
-};
+let commands: Record<string, (a: Record<string, unknown>) => unknown> = commandsFor(scenario(""));
 
-export function installDevMock() {
+/** Every command the mock answers. */
+export function mockedCommands(): string[] {
+  return Object.keys(commands).sort();
+}
+
+/** Deliver `payload` as `event` to every handler a page registered. */
+export function emitMock(event: string, payload: unknown): void {
+  for (const l of listeners.filter((x) => x.event === event)) {
+    callbacks.get(l.handler)?.({ event, id: l.handler, payload });
+  }
+}
+
+export function installDevMock(search: string = location.search): void {
   const w = window as unknown as Record<string, unknown>;
   if (w.__TAURI_INTERNALS__) return;
+  const s = scenario(search);
+  commands = commandsFor(s);
   let next = 1;
   w.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
-    transformCallback: () => next++,
+    transformCallback: (f: Handler) => { const id = next++; callbacks.set(id, f); return id; },
+    unregisterCallback: (id: number) => { callbacks.delete(id); },
     invoke: async (cmd: string, args: Record<string, unknown>) => {
-      if (cmd.startsWith("plugin:event|")) return next++;
+      if (cmd === "plugin:event|listen") {
+        listeners.push({ event: String(args.event), handler: Number(args.handler) });
+        return next++;
+      }
+      if (cmd.startsWith("plugin:event|")) return null;
       return commands[cmd]?.(args ?? {}) ?? null;
     },
   };
+  // A page that starts from an event gets it once its listeners are in.
+  if (s.wheel) setTimeout(() => emitMock("wheel-show", s.wheel), 50);
 }
+
+export type { RowView };
