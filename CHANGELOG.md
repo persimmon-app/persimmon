@@ -4,7 +4,7 @@ Every release of Persimmon and what changed in it. The format follows [Keep a Ch
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-11-27
+## [0.5.0] - 2026-11-29
 
 The beta. Persimmon reaches files where they are: watch folders, Finder's Services, the format wheel, Photos' originals, and several files at once. Please report what makes you stop trusting it.
 
