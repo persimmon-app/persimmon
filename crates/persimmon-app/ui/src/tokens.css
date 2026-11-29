@@ -4,6 +4,8 @@
 
 :root {
   color-scheme: dark light;
+  /* Native checkboxes, radios and ranges in the accent, not system blue (UI-17). */
+  accent-color: var(--accent);
 
   --ground: #171512;
   --surface: #1e1b17;

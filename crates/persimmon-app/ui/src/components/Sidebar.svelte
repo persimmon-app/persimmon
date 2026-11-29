@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The sidebar's modes (canvas "macOS — Main window"): how new files become rows. -->
 <script lang="ts">
-  import Icon from "./Icon.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
   import PresetList from "./PresetList.svelte";
   import { nextRadio } from "../lib/radio";
   import type { PresetView, QueueMode } from "../lib/types";
@@ -13,11 +13,11 @@
     /** Watch folders (spec D2), badged with the number of active rules. */
     onWatch?: () => void; watchBadge?: number;
   } = $props();
-  const modes: { id: QueueMode; label: string; key: string; icon: "arrow" | "compress" | "folder" | "add" }[] = [
-    { id: "convert", label: "Convert", key: "⌃⌘1", icon: "arrow" },
+  const modes: { id: QueueMode; label: string; key: string; icon: IconName }[] = [
+    { id: "convert", label: "Convert", key: "⌃⌘1", icon: "convert" },
     { id: "compress", label: "Compress", key: "⌃⌘2", icon: "compress" },
-    { id: "extract", label: "Extract", key: "⌃⌘3", icon: "folder" },
-    { id: "combine", label: "Combine", key: "⌃⌘4", icon: "add" },
+    { id: "extract", label: "Extract", key: "⌃⌘3", icon: "extract" },
+    { id: "combine", label: "Combine", key: "⌃⌘4", icon: "combine" },
   ];
   /** One tab stop for the group: the checked mode, or the current one
    * while a preset is active. The arrow keys move and select (macOS). */
@@ -45,11 +45,11 @@
   {#if presets.length}<PresetList {presets} active={preset} {onPreset} />{/if}
   <p class="label">AUTOMATION</p>
   <button aria-pressed={view === "watch"} class:current={view === "watch"} onclick={onWatch}>
-    <Icon name="folder" size={16} /> <span>Watch folders</span>
+    <Icon name="watch" size={16} /> <span>Watch folders</span>
     {#if watchBadge > 0}<span class="badge" aria-label="{watchBadge} active">{watchBadge}</span>{/if}
   </button>
   <button aria-pressed={view === "history"} class:current={view === "history"} onclick={onHistory}>
-    <Icon name="queued" size={16} /> <span>History</span>
+    <Icon name="history" size={16} /> <span>History</span>
   </button>
 </nav>
 
