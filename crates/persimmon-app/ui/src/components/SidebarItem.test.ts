@@ -31,4 +31,12 @@ describe("SidebarItem", () => {
     expect(b.getAttribute("title")).toBe("Compress (⌃⌘2)");
     expect(b.querySelector(".key")?.textContent).toBe("⌃⌘2");
   });
+
+  it("an item may have no icon, and its own title", () => {
+    render(SidebarItem, { label: "Web image", title: "Web image (prsm convert --to webp)", current: false, shortcut: "⌘1", onclick: vi.fn() });
+    const b = screen.getByRole("button", { name: /Web image/ });
+    expect(b.querySelector("svg")).toBeNull();
+    expect(b.getAttribute("title")).toBe("Web image (prsm convert --to webp)");
+    expect(b.querySelector(".label")?.textContent).toBe("Web image");
+  });
 });

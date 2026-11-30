@@ -5,8 +5,11 @@
 <script lang="ts">
   import Icon, { type IconName } from "./Icon.svelte";
 
-  let { icon, label, current, shortcut, badge, onclick, onkeydown, tabindex, role, ariaChecked, ariaPressed }: {
-    icon: IconName; label: string; current: boolean; shortcut?: string;
+  let { icon, label, title, current, shortcut, badge, onclick, onkeydown, tabindex, role, ariaChecked, ariaPressed }: {
+    /** None for a preset, which has no glyph of its own. */
+    icon?: IconName; label: string;
+    /** Defaults to "label (shortcut)"; a preset shows its command instead. */
+    title?: string; current: boolean; shortcut?: string;
     badge?: { value: number; label: string };
     onclick: () => void; onkeydown?: (e: KeyboardEvent) => void;
     tabindex?: number; role?: "radio"; ariaChecked?: boolean; ariaPressed?: boolean;
@@ -17,8 +20,8 @@
 </script>
 
 <button bind:this={el} type="button" class:current {role} {tabindex} aria-checked={ariaChecked} aria-pressed={ariaPressed}
-  title={shortcut ? `${label} (${shortcut})` : undefined} {onclick} {onkeydown}>
-  <Icon name={icon} size={16} /> <span>{label}</span>
+  title={title ?? (shortcut ? `${label} (${shortcut})` : undefined)} {onclick} {onkeydown}>
+  {#if icon}<Icon name={icon} size={16} />{/if} <span class="label">{label}</span>
   {#if shortcut}<span class="key">{shortcut}</span>{/if}
   {#if badge}<span class="badge" aria-label={badge.label}>{badge.value}</span>{/if}
 </button>
@@ -35,6 +38,7 @@
   button:active { box-shadow: inset 0 0 0 999px var(--pressed); }
   button.current { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
   button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .key { margin-left: auto; font-family: var(--font-data); font-size: var(--text-label); font-weight: 400; color: var(--faint); }
   button.current .key { color: inherit; }
   .badge { margin-left: auto; font-family: var(--font-data); font-size: var(--text-label); color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-badge); padding: 0 6px; }

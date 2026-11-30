@@ -14,4 +14,13 @@ describe("PresetList", () => {
     await fireEvent.click(screen.getByRole("radio", { name: /Thumbs/ }));
     expect(onPreset).toHaveBeenCalledWith("thumbs");
   });
+
+  it("each preset is a sidebar item, like the modes above it", () => {
+    render(PresetList, { presets, active: "email-video", onPreset: vi.fn() });
+    for (const radio of screen.getAllByRole("radio")) {
+      expect(radio.querySelector(".label")).not.toBeNull();
+      expect(radio.getAttribute("title")).toMatch(/\(.+\)$/);
+    }
+    expect(screen.getByRole("radio", { name: /Email video/ }).classList.contains("current")).toBe(true);
+  });
 });
