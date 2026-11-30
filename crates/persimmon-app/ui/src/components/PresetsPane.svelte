@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Settings → Presets (spec D4): the list and the editor, with the prsm line. -->
 <script lang="ts">
+  import Button from "./Button.svelte";
   import { tick } from "svelte";
   import { commandLine } from "../lib/command";
   import type { FormatId, JobOptions, PresetView, QueueMode } from "../lib/types";
@@ -111,13 +112,13 @@
         {/if}
         <div class="command">
           <code>{line}</code>
-          <button type="button" class="text" onclick={() => { navigator.clipboard?.writeText(line); copied = true; setTimeout(() => (copied = false), 1500); }}>{copied ? "Copied" : "Copy"}</button>
+          <Button variant="text" size="small" type="button" onclick={() => { navigator.clipboard?.writeText(line); copied = true; setTimeout(() => (copied = false), 1500); }}>{copied ? "Copied" : "Copy"}</Button>
         </div>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         <div class="actions">
-          {#if !draft.builtin && draft.id}<button type="button" class="text" onclick={remove}>Delete</button>{/if}
+          {#if !draft.builtin && draft.id}<Button variant="text" size="small" type="button" onclick={remove}>Delete</Button>{/if}
           <span class="spacer"></span>
-          <button type="submit" class="primary">{draft.builtin ? "Save as copy" : "Save"}</button>
+          <Button variant="primary" size="toolbar" type="submit">{draft.builtin ? "Save as copy" : "Save"}</Button>
         </div>
       </form>
     {:else}
@@ -143,7 +144,5 @@
   .actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
   .spacer { flex: 1; }
   .hint { color: var(--muted); }
-  button.text, button.primary { font: inherit; font-size: var(--text-meta); color: var(--text); background: transparent; border: 1px solid var(--control-border); border-radius: var(--radius-control); padding: 4px 12px; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

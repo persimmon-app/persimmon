@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script lang="ts">
+  import Button from "./Button.svelte";
   import type { RowView } from "../lib/types";
 
   let { rows, message, output, onOutput, undoable = false, onUndoLast = () => {} }: {
@@ -31,8 +32,8 @@
       Offline — no network access
     </span>
   {/if}
-  {#if undoable}<button class="output" title="Undo last batch (⌥⌘Z)" onclick={onUndoLast}>Undo last batch</button>{/if}
-  <button class="output" onclick={onOutput}>Output → <span class="path">{output}</span></button>
+  {#if undoable}<Button variant="text" size="small" title="Undo last batch (⌥⌘Z)" onclick={onUndoLast}>Undo last batch</Button>{/if}
+  <Button variant="text" size="small" onclick={onOutput}>Output → <span class="path">{output}</span></Button>
 </div>
 
 <style>
@@ -47,8 +48,5 @@
   .message { color: var(--text); }
   .spacer { flex: 1; }
   .offline { display: inline-flex; align-items: center; gap: var(--space-1); }
-  .output { font: inherit; color: var(--muted); background: transparent; border: 0; padding: 0; cursor: default; }
-  .output:hover { color: var(--text); }
   .path { font-family: var(--font-data); }
-  .output:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>

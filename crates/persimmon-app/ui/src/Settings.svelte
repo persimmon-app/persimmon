@@ -74,6 +74,6 @@
   nav { padding: var(--space-4) var(--space-3); border-right: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 2px; }
   nav button { text-align: left; font: inherit; color: var(--muted); background: transparent; border: 0; border-radius: var(--radius-control); padding: 6px var(--space-2); }
   nav button.current { background: var(--accent-tint); color: var(--accent-text); }
-  nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  nav button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   main { padding: var(--space-5); overflow-y: auto; }
 </style>

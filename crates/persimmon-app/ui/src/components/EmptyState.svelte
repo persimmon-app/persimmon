@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The empty queue (canvas "First run"): no wizard, just ways in. -->
 <script lang="ts">
+  import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
   let { onAdd, showTip = false, onTurnOn = () => {}, onDismissTip = () => {} }: {
     onAdd: () => void;
@@ -15,15 +16,15 @@
   {#if showTip}
     <div class="tip" role="note">
       <p>New: hold ⇧ while dragging files to pick a format at the pointer</p>
-      <button onclick={onTurnOn}>Turn on</button>
-      <button onclick={onDismissTip}>Dismiss</button>
+      <Button onclick={onTurnOn}>Turn on</Button>
+      <Button onclick={onDismissTip}>Dismiss</Button>
     </div>
   {/if}
   <div class="zone">
     <Icon name="add" size={24} />
     <p class="title">Drop files here, or folders to combine</p>
     <p class="sub">Images, video, audio, PDF and archives</p>
-    <button onclick={onAdd}>Choose files… <span class="key">⌘O</span></button>
+    <Button onclick={onAdd}>Choose files… <span class="key">⌘O</span></Button>
   </div>
   <p class="label">WAYS IN — ALL THE SAME ENGINE</p>
   <div class="cards">
@@ -52,12 +53,6 @@
   }
   .title { margin: 0; font-size: var(--text-section); font-weight: 600; color: var(--text); }
   .sub { margin: 0 0 var(--space-3); }
-  button {
-    font: inherit; color: var(--text); background: transparent;
-    border: 1px solid var(--control-border); border-radius: var(--radius-control);
-    height: var(--button); padding: 0 var(--space-4);
-  }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .key { font-family: var(--font-data); font-size: var(--text-label); color: var(--faint); margin-left: var(--space-1); }
   .label { margin: var(--space-6) 0 var(--space-3); font-size: var(--text-label); font-weight: 500; letter-spacing: 0.14em; color: var(--faint); }
   .cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-3); }

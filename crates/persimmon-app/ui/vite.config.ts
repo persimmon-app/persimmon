@@ -18,5 +18,7 @@ export default defineConfig(({ mode }) => ({
   },
   // Svelte 5 components need its browser build under Vitest.
   resolve: mode === "test" ? { conditions: ["browser"] } : undefined,
-  test: { environment: "jsdom", include: ["src/**/*.test.ts", "scripts/**/*.test.ts"], setupFiles: ["src/test-setup.ts"] },
+  test: { environment: "jsdom", include: ["src/**/*.test.ts", "scripts/**/*.test.ts"], setupFiles: ["src/test-setup.ts"],
+    // tokens.test.ts reads tokens.css as text; Vitest empties CSS it is not told to keep.
+    css: { include: [/tokens\.css/] } },
 }));

@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The sidebar's modes (canvas "macOS — Main window"): how new files become rows. -->
 <script lang="ts">
-  import Icon, { type IconName } from "./Icon.svelte";
+  import { type IconName } from "./Icon.svelte";
+  import SidebarItem from "./SidebarItem.svelte";
   import PresetList from "./PresetList.svelte";
   import { nextRadio } from "../lib/radio";
   import type { PresetView, QueueMode } from "../lib/types";
@@ -21,7 +22,7 @@
   ];
   /** One tab stop for the group: the checked mode, or the current one
    * while a preset is active. The arrow keys move and select (macOS). */
-  const buttons: HTMLButtonElement[] = $state([]);
+  const buttons: { focus(): void }[] = $state([]);
   function key(e: KeyboardEvent, from: QueueMode) {
     const to = nextRadio(modes.map((m) => m.id), from, e.key) as QueueMode | null;
     if (!to) return;
@@ -35,35 +36,19 @@
   <p class="label" id="mode-label">MODE</p>
   <div role="radiogroup" aria-labelledby="mode-label">
     {#each modes as m, i (m.id)}
-      <button role="radio" aria-checked={mode === m.id && !preset} class:current={mode === m.id && !preset && view === "queue"}
+      <SidebarItem role="radio" ariaChecked={mode === m.id && !preset} current={mode === m.id && !preset && view === "queue"}
         tabindex={mode === m.id ? 0 : -1} bind:this={buttons[i]} onkeydown={(e) => key(e, m.id)}
-        title="{m.label} ({m.key})" onclick={() => onMode(m.id)}>
-        <Icon name={m.icon} size={16} /> <span>{m.label}</span> <span class="key">{m.key}</span>
-      </button>
+        icon={m.icon} label={m.label} shortcut={m.key} onclick={() => onMode(m.id)} />
     {/each}
   </div>
   {#if presets.length}<PresetList {presets} active={preset} {onPreset} />{/if}
   <p class="label">AUTOMATION</p>
-  <button aria-pressed={view === "watch"} class:current={view === "watch"} onclick={onWatch}>
-    <Icon name="watch" size={16} /> <span>Watch folders</span>
-    {#if watchBadge > 0}<span class="badge" aria-label="{watchBadge} active">{watchBadge}</span>{/if}
-  </button>
-  <button aria-pressed={view === "history"} class:current={view === "history"} onclick={onHistory}>
-    <Icon name="history" size={16} /> <span>History</span>
-  </button>
+  <SidebarItem ariaPressed={view === "watch"} current={view === "watch"} onclick={onWatch} icon="watch" label="Watch folders"
+    badge={watchBadge > 0 ? { value: watchBadge, label: `${watchBadge} active` } : undefined} />
+  <SidebarItem ariaPressed={view === "history"} current={view === "history"} onclick={onHistory} icon="history" label="History" />
 </nav>
 
 <style>
   .sidebar { width: var(--sidebar); flex-shrink: 0; overflow-y: auto; padding: 0 var(--space-3) var(--space-4); border-right: 1px solid var(--line); background: var(--surface); }
   .label { margin: var(--space-4) var(--space-2) var(--space-2); font-size: var(--text-label); font-weight: 500; letter-spacing: 0.14em; color: var(--faint); }
-  button {
-    width: 100%; display: flex; align-items: center; gap: var(--space-2);
-    font: inherit; font-size: var(--text-body); color: var(--muted); text-align: left;
-    background: transparent; border: 0; border-radius: var(--radius-control); padding: 6px var(--space-2);
-  }
-  button.current { background: var(--accent-tint); color: var(--accent-text); }
-  .key { margin-left: auto; font-family: var(--font-data); font-size: var(--text-label); color: var(--faint); }
-  button.current .key { color: inherit; }
-  .badge { margin-left: auto; font-family: var(--font-data); font-size: var(--text-label); color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-badge); padding: 0 6px; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>

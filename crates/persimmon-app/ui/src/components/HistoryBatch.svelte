@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- One batch in History (canvas "History"; spec D3). -->
 <script lang="ts">
+  import Button from "./Button.svelte";
   import { size, plural } from "../lib/format";
   import type { BatchView } from "../lib/types";
 
@@ -47,7 +48,7 @@
     {#if batch.undone}
       <span class="state">Undone</span>
     {:else if batch.undoable}
-      <button class="text" aria-label="Undo batch from {time}" onclick={() => onUndo(batch.id)}>Undo batch</button>
+      <Button variant="text" size="small" ariaLabel="Undo batch from {time}" onclick={() => onUndo(batch.id)}>Undo batch</Button>
     {/if}
   </div>
   <p class="summary">{size(inBytes)} → {size(outBytes)} · {done} done, {failed} failed · {duration}</p>
@@ -61,12 +62,12 @@
           {#if item.outcome === "failed"}<span class="why">{item.error.reason}</span>{/if}
           {#if item.outcome === "cancelled"}<span class="state">Cancelled</span>{/if}
           {#if item.outcome === "failed" || item.outcome === "cancelled"}
-            <button class="text" aria-label="Retry {base(item.inputs[0])}" onclick={() => onRetry(batch.id, i)}>Retry</button>
+            <Button variant="text" size="small" ariaLabel="Retry {base(item.inputs[0])}" onclick={() => onRetry(batch.id, i)}>Retry</Button>
           {/if}
           {#if item.moved}<span class="state">{item.restored ? "Original put back" : `Original moved to ${parent(item.moved.to)}`}</span>{/if}
           {#if item.undone}<span class="state">In the Trash</span>
           {:else if item.output && item.outcome === "done"}
-            <button class="text" aria-label="Reveal {base(item.output)} in Finder" onclick={() => onReveal(item.output!)}>Reveal</button>
+            <Button variant="text" size="small" ariaLabel="Reveal {base(item.output)} in Finder" onclick={() => onReveal(item.output!)}>Reveal</Button>
           {/if}
         </li>
       {/each}
@@ -94,6 +95,5 @@
   .chev { display: inline-block; transition: transform 0.15s; }
   .chev.open { transform: rotate(90deg); }
   @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
-  button.text { font: inherit; font-size: var(--text-meta); color: var(--text); background: transparent; border: 1px solid var(--control-border); border-radius: var(--radius-control); padding: 3px 10px; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

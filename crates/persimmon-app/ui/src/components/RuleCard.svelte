@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- One watch rule (canvas "Watch folders"; spec D2): its switch, its line and its command. -->
 <script lang="ts">
+  import Button from "./Button.svelte";
   import { failedLine, statusLine } from "../lib/watch";
   import type { RuleView } from "../lib/types";
 
@@ -28,18 +29,18 @@
   {#if view.status.note}<p class="note">{view.status.note}</p>{/if}
   <div class="command">
     <code>{view.command}</code>
-    <button class="text" aria-label="Copy the command for {view.folderLabel}" onclick={() => onCopy(view.id)}>Copy</button>
+    <Button variant="text" size="small" ariaLabel="Copy the command for {view.folderLabel}" onclick={() => onCopy(view.id)}>Copy</Button>
   </div>
   <div class="actions">
-    <button class="text" aria-label="Edit the rule for {view.folderLabel}" onclick={() => onEdit(view.id)}>Edit</button>
-    <button class="text" aria-label="Scan now: {view.folderLabel}" onclick={() => onScan(view.id)}>Scan now</button>
-    <button class="text" aria-label="Remove the rule for {view.folderLabel}" onclick={() => confirm?.showModal()}>Remove</button>
+    <Button variant="text" size="small" ariaLabel="Edit the rule for {view.folderLabel}" onclick={() => onEdit(view.id)}>Edit</Button>
+    <Button variant="text" size="small" ariaLabel="Scan now: {view.folderLabel}" onclick={() => onScan(view.id)}>Scan now</Button>
+    <Button variant="text" size="small" ariaLabel="Remove the rule for {view.folderLabel}" onclick={() => confirm?.showModal()}>Remove</Button>
   </div>
   <dialog bind:this={confirm} aria-label="Remove rule">
     <p>Stop watching {view.folderLabel}? Files there stay as they are.</p>
     <div class="buttons">
-      <button onclick={() => confirm?.close()}>Cancel</button>
-      <button class="primary" onclick={() => { confirm?.close(); onRemove(view.id); }}>Stop watching</button>
+      <Button size="toolbar" onclick={() => confirm?.close()}>Cancel</Button>
+      <Button variant="destructive" size="toolbar" onclick={() => { confirm?.close(); onRemove(view.id); }}>Stop watching</Button>
     </div>
   </dialog>
 </article>
@@ -58,10 +59,8 @@
   .actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
   .switch { font-family: var(--font-data); font-size: var(--text-label); letter-spacing: 0.08em; padding: 2px 8px; border-radius: var(--radius-badge); border: 1px solid var(--line); background: transparent; color: var(--muted); }
   .switch.on { border-color: var(--accent); color: var(--accent-text); }
-  button.text, .buttons button { font: inherit; font-size: var(--text-meta); color: var(--text); background: transparent; border: 1px solid var(--control-border); border-radius: var(--radius-control); padding: 3px 10px; }
   .buttons { display: flex; justify-content: flex-end; gap: var(--space-2); }
-  .buttons .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
   dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-card); padding: var(--space-5); max-width: 380px; }
   dialog::backdrop { background: var(--backdrop); }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

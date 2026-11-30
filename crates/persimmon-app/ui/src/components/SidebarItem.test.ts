@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import SidebarItem from "./SidebarItem.svelte";
+
+describe("SidebarItem", () => {
+  it("current marks the item", async () => {
+    const onclick = vi.fn();
+    const { unmount } = render(SidebarItem, { icon: "compress", label: "Compress", current: true, role: "radio", ariaChecked: true, tabindex: 0, onclick });
+    const radio = screen.getByRole("radio", { name: /Compress/ });
+    expect(radio.classList.contains("current")).toBe(true);
+    expect(radio.getAttribute("aria-checked")).toBe("true");
+    expect(radio.getAttribute("tabindex")).toBe("0");
+    await fireEvent.click(radio);
+    expect(onclick).toHaveBeenCalledOnce();
+    unmount();
+    render(SidebarItem, { icon: "history", label: "History", current: false, ariaPressed: false, onclick: vi.fn() });
+    const button = screen.getByRole("button", { name: /History/ });
+    expect(button.classList.contains("current")).toBe(false);
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("a badge is labelled", () => {
+    render(SidebarItem, { icon: "watch", label: "Watch folders", current: false, badge: { value: 2, label: "2 active" }, onclick: vi.fn() });
+    expect(screen.getByLabelText("2 active").textContent).toBe("2");
+  });
+
+  it("the shortcut shows beside the label and in its title", () => {
+    render(SidebarItem, { icon: "compress", label: "Compress", current: false, shortcut: "⌃⌘2", onclick: vi.fn() });
+    const b = screen.getByRole("button", { name: /Compress/ });
+    expect(b.getAttribute("title")).toBe("Compress (⌃⌘2)");
+    expect(b.querySelector(".key")?.textContent).toBe("⌃⌘2");
+  });
+});

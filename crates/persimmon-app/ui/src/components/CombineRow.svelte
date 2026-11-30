@@ -85,7 +85,7 @@
     width: 24px; border: 0; border-bottom: 1px solid var(--line); background: transparent;
     color: var(--muted); font: inherit; font-size: 16px; padding: 0;
   }
-  .disclose:focus-visible, .remove:focus-visible, .handle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .disclose:focus-visible, .remove:focus-visible, .handle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   .handle.moving { outline: 1px dashed var(--accent); outline-offset: -2px; }
   .chev { display: inline-block; transition: transform 0.15s; }
   .chev.open { transform: rotate(90deg); }

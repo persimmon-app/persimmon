@@ -41,5 +41,5 @@
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .key { margin-left: auto; font-family: var(--font-data); font-size: var(--text-label); color: var(--faint); }
   button.current .key { color: inherit; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

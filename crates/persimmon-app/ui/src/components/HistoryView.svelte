@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- History (canvas "History"; spec D3): 30 days of batches, search, filters, undo. -->
 <script lang="ts">
+  import Button from "./Button.svelte";
   import HistoryBatch from "./HistoryBatch.svelte";
   import { plural } from "../lib/format";
   import type { BatchView, HistoryFilter, UndoReport } from "../lib/types";
@@ -55,7 +56,7 @@
   {#if report && report.skipped.length}
     <div class="report" role="status">
       <ul>{#each report.skipped as s (s)}<li>{s}</li>{/each}</ul>
-      <button class="text" onclick={onDismissReport}>OK</button>
+      <Button variant="text" size="small" onclick={onDismissReport}>OK</Button>
     </div>
   {/if}
   <div class="list">
@@ -71,10 +72,10 @@
     <span class="spacer"></span>
     {#if confirming}
       <span>Clear all history? Files stay where they are.</span>
-      <button class="text" onclick={() => { confirming = false; onClear(); }}>Clear</button>
-      <button class="text" onclick={() => (confirming = false)}>Cancel</button>
+      <Button variant="text" size="small" onclick={() => { confirming = false; onClear(); }}>Clear</Button>
+      <Button variant="text" size="small" onclick={() => (confirming = false)}>Cancel</Button>
     {:else}
-      <button class="text" onclick={() => (confirming = true)}>Clear history…</button>
+      <Button variant="text" size="small" onclick={() => (confirming = true)}>Clear history…</Button>
     {/if}
   </footer>
 </section>
@@ -93,6 +94,5 @@
   .report { display: flex; align-items: flex-start; gap: var(--space-3); margin: var(--space-3) var(--space-4) 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); font-size: var(--text-meta); }
   .report ul { margin: 0; padding-left: var(--space-4); flex: 1; }
   footer { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); background: var(--surface); font-size: var(--text-meta); color: var(--muted); }
-  button.text { font: inherit; font-size: var(--text-meta); color: var(--text); background: transparent; border: 1px solid var(--control-border); border-radius: var(--radius-control); padding: 3px 10px; }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Making or editing a watch rule (canvas "Watch folders"; spec D2), with its command line. -->
 <script lang="ts">
+  import Button from "./Button.svelte";
   import { onMount } from "svelte";
   import { badge } from "../lib/format";
   import type { FormatId, PresetView, Rule, RuleDraftView, Shown } from "../lib/types";
@@ -71,7 +72,7 @@
   <div class="grid">
     <span class="label" id="folder-label">Folder</span>
     <div class="path"><code aria-labelledby="folder-label">{rule.folder}</code>
-      <button class="text" aria-label="Choose the watched folder" onclick={() => choose("folder")}>Choose…</button></div>
+      <Button variant="text" size="small" ariaLabel="Choose the watched folder" onclick={() => choose("folder")}>Choose…</Button></div>
 
     <label for="patterns">Match files</label>
     <input id="patterns" value={rule.patterns} oninput={(e) => { touched = true; rule.patterns = e.currentTarget.value; }} />
@@ -89,7 +90,7 @@
 
     <span class="label" id="results-label">Put results in</span>
     <div class="path"><code aria-labelledby="results-label">{rule.results}</code>
-      <button class="text" aria-label="Choose the results folder" onclick={() => choose("results")}>Choose…</button></div>
+      <Button variant="text" size="small" ariaLabel="Choose the results folder" onclick={() => choose("results")}>Choose…</Button></div>
 
     <span class="label" id="then-label">Then the original</span>
     <div role="radiogroup" aria-labelledby="then-label" class="then">
@@ -97,7 +98,7 @@
       <label><input type="radio" name="then" checked={rule.done !== null} onchange={() => (rule.done ??= `${rule.folder}/done`)} /> Move to</label>
       {#if rule.done !== null}
         <div class="path"><code>{rule.done}</code>
-          <button class="text" aria-label="Choose the folder for finished originals" onclick={() => choose("done")}>Choose…</button></div>
+          <Button variant="text" size="small" ariaLabel="Choose the folder for finished originals" onclick={() => choose("done")}>Choose…</Button></div>
       {/if}
     </div>
   </div>
@@ -113,8 +114,8 @@
     {#if error.fix}<p class="fix">{error.fix}</p>{/if}
   {/if}
   <div class="buttons">
-    <button onclick={onCancel}>Cancel</button>
-    <button class="primary" disabled={saving} onclick={save}>Save</button>
+    <Button size="toolbar" onclick={onCancel}>Cancel</Button>
+    <Button variant="primary" size="toolbar" disabled={saving} onclick={save}>Save</Button>
   </div>
 </dialog>
 
@@ -135,8 +136,5 @@
   .fix { margin: var(--space-1) 0 0; font-size: var(--text-meta); color: var(--muted); }
   input:not([type]), select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-control); padding: 3px 6px; }
   .buttons { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
-  button { font: inherit; color: var(--text); background: transparent; border: 1px solid var(--control-border); border-radius: var(--radius-control); height: var(--button-toolbar); padding: 0 var(--space-3); }
-  button.text { height: auto; padding: 3px 10px; font-size: var(--text-meta); }
-  .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input:focus-visible, select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

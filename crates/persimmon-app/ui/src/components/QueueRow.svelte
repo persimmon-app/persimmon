@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- One queue row, as the canvas's macOS window draws it (DD-13 … DD-17). -->
 <script lang="ts">
+  import Button from "./Button.svelte";
   import type { Snippet } from "svelte";
   import Icon from "./Icon.svelte";
   import { badge, size, target } from "../lib/format";
@@ -91,9 +92,9 @@
     {#if row.state === "running" || row.state === "receiving"}
       <button class="icon" tabindex={tab} aria-label="Cancel {row.name}" title="Cancel (⌘.)" onclick={(e) => { e.stopPropagation(); onCancel(row.id); }}><Icon name="close" size={14} /></button>
     {:else if row.state === "done"}
-      <button class="text" tabindex={tab} aria-label="Reveal {outputName} in Finder" title="Reveal in Finder (⇧⌘R)" onclick={(e) => { e.stopPropagation(); onReveal(row.id); }}>Reveal</button>
+      <Button variant="text" size="small" tabindex={tab} ariaLabel="Reveal {outputName} in Finder" title="Reveal in Finder (⇧⌘R)" onclick={(e) => { e.stopPropagation(); onReveal(row.id); }}>Reveal</Button>
     {:else if (row.state === "failed" || row.state === "cancelled") && row.inputs.length > 0}
-      <button class="text" tabindex={tab} aria-label="Retry {row.name}" title="Retry (⌘R)" onclick={(e) => { e.stopPropagation(); onRetry(row.id); }}>Retry</button>
+      <Button variant="text" size="small" tabindex={tab} ariaLabel="Retry {row.name}" title="Retry (⌘R)" onclick={(e) => { e.stopPropagation(); onRetry(row.id); }}>Retry</Button>
     {/if}
   </span>
 </div>
@@ -166,6 +167,6 @@
     padding: 3px 10px;
   }
   button.icon { padding: 3px; display: flex; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .waiting { color: var(--muted); font-size: var(--text-meta); }
 </style>

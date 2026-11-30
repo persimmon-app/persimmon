@@ -19,5 +19,5 @@
   h2 { margin: 0 0 var(--space-4); font-size: var(--text-section); font-weight: 600; }
   label { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
   .error { margin: 0 0 0 24px; font-size: var(--text-meta); color: var(--error-text); }
-  input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

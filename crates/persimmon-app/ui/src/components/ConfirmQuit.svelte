@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script lang="ts">
+  import Button from "./Button.svelte";
   let { open, running, rules = 0, onCancel, onQuit }: {
     open: boolean; running: number;
     /** Active watch rules, which stop while Persimmon is closed (spec D2). */
@@ -20,8 +21,8 @@
 <dialog bind:this={dialog} oncancel={(e) => { e.preventDefault(); onCancel(); }} aria-labelledby="quit-title">
   <p id="quit-title">{question}</p>
   <div class="buttons">
-    <button onclick={onCancel}>Cancel</button>
-    <button class="quit" onclick={onQuit}>Quit</button>
+    <Button size="toolbar" onclick={onCancel}>Cancel</Button>
+    <Button variant="destructive" size="toolbar" onclick={onQuit}>Quit</Button>
   </div>
 </dialog>
 
@@ -34,11 +35,4 @@
   dialog::backdrop { background: var(--backdrop); }
   p { margin: 0 0 var(--space-4); }
   .buttons { display: flex; justify-content: flex-end; gap: var(--space-2); }
-  button {
-    font: inherit; color: var(--text); background: transparent;
-    border: 1px solid var(--control-border); border-radius: var(--radius-control);
-    height: var(--button-toolbar); padding: 0 var(--space-3);
-  }
-  .quit { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
