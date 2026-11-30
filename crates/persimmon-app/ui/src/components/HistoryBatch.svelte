@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- One batch in History (canvas "History"; spec D3). -->
 <script lang="ts">
+  import Chip from "./Chip.svelte";
   import Button from "./Button.svelte";
   import { size, plural } from "../lib/format";
   import type { BatchView } from "../lib/types";
@@ -42,7 +43,7 @@
       onclick={() => (open = !open)}><span class="chev" class:open>›</span></button>
     <span class="time">{time}</span>
     <span class="what">{plural(batch.items.length, "file")} → {target}{batch.folderLabel ? ` · ${batch.folderLabel}` : ""}</span>
-    <span class="tag">{source}</span>
+    <Chip kind="tag">{source}</Chip>
     {#if batch.preset}<span class="preset">{batch.preset}</span>{/if}
     <span class="spacer"></span>
     {#if batch.undone}
@@ -81,7 +82,6 @@
   .head { display: flex; align-items: center; gap: var(--space-3); }
   .time, .sizes, .names { font-family: var(--font-data); font-size: var(--text-meta); }
   .what { font-weight: 600; }
-  .tag { font-family: var(--font-data); font-size: var(--text-label); letter-spacing: 0.08em; padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--radius-badge); color: var(--muted); }
   .preset { color: var(--muted); font-size: var(--text-meta); }
   .spacer { flex: 1; }
   .state { font-size: var(--text-meta); color: var(--faint); }

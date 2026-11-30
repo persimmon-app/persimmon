@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- History (canvas "History"; spec D3): 30 days of batches, search, filters, undo. -->
 <script lang="ts">
+  import Chip from "./Chip.svelte";
   import Button from "./Button.svelte";
   import HistoryBatch from "./HistoryBatch.svelte";
   import { plural } from "../lib/format";
@@ -48,7 +49,7 @@
     <input type="search" placeholder="Search history" aria-label="Search history" value={text}
       oninput={(e) => onSearch(e.currentTarget.value)} />
     {#each chips as c (c.id)}
-      <button class="chip" aria-pressed={filter === c.id} class:on={filter === c.id} onclick={() => onFilter(c.id)}>{c.label}</button>
+      <Chip kind="filter" pressed={filter === c.id} onclick={() => onFilter(c.id)}>{c.label}</Chip>
     {/each}
     <span class="spacer"></span>
     <span class="count">{plural(files, "file")} · 30 days</span>
@@ -84,8 +85,6 @@
   .history { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   .bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface); }
   input { font: inherit; color: var(--text); background: var(--ground); border: 1px solid var(--control-border); border-radius: var(--radius-control); height: var(--button-toolbar); padding: 0 var(--space-2); width: 220px; }
-  .chip { font: inherit; font-size: var(--text-meta); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: var(--radius-chip); padding: 3px 12px; }
-  .chip.on { background: var(--accent-tint); color: var(--accent-text); border-color: transparent; }
   .count { font-family: var(--font-data); font-size: var(--text-meta); color: var(--muted); }
   .spacer { flex: 1; }
   .list { flex: 1; overflow-y: auto; }
@@ -94,5 +93,5 @@
   .report { display: flex; align-items: flex-start; gap: var(--space-3); margin: var(--space-3) var(--space-4) 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); font-size: var(--text-meta); }
   .report ul { margin: 0; padding-left: var(--space-4); flex: 1; }
   footer { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); background: var(--surface); font-size: var(--text-meta); color: var(--muted); }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

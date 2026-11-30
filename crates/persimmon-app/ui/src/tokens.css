@@ -33,6 +33,9 @@
   --focus-ring: #f7834f;
   --fill-hover: rgba(255, 255, 255, 0.10);
   --fill-pressed: rgba(0, 0, 0, 0.14);
+  /* The format chip's fill, and its fill while that format runs (UI-10). */
+  --chip-fill: #221f1c;
+  --chip-fill-running: #2c2724;
 
   --font-ui: "Inter Variable", "Inter", system-ui, sans-serif;
   --font-data: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
@@ -104,6 +107,8 @@
     --focus-ring: #b53c00;
     --fill-hover: rgba(255, 255, 255, 0.10);
     --fill-pressed: rgba(0, 0, 0, 0.14);
+    --chip-fill: #efedea;
+    --chip-fill-running: #e6e2dd;
   }
 }
 
