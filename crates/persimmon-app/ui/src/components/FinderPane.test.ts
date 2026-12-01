@@ -30,7 +30,7 @@ describe("FinderPane", () => {
     const onWheel = vi.fn();
     const { rerender } = render(FinderPane, { onShortcuts: vi.fn(), wheel: false, onWheel });
     expect(screen.getByText("The format wheel")).toBeTruthy();
-    expect(screen.getByText("Hold ⇧ while dragging files anywhere to pick a format at the pointer. It watches only for that, and asks for no permission.")).toBeTruthy();
+    expect(screen.getByText("Hold ⇧ while dragging files anywhere to pick a format at the pointer.")).toBeTruthy();
     const sw = screen.getByRole("switch", { name: "The format wheel" });
     expect(sw.getAttribute("aria-checked")).toBe("false");
     await fireEvent.click(sw);
@@ -39,5 +39,11 @@ describe("FinderPane", () => {
     expect(screen.getByRole("switch", { name: "The format wheel" }).getAttribute("aria-checked")).toBe("true");
     await fireEvent.click(screen.getByRole("switch", { name: "The format wheel" }));
     expect(onWheel).toHaveBeenLastCalledWith(false);
+  });
+
+  it("the permission sentence says what macOS asks", () => {
+    render(FinderPane, { onShortcuts: vi.fn(), wheel: false, onWheel: vi.fn() });
+    expect(screen.getByText("It needs no Accessibility or Input Monitoring access. The first time you turn it on, macOS asks whether Persimmon may send notifications, so a conversion that fails while the window is closed can tell you.")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("asks for no permission");
   });
 });

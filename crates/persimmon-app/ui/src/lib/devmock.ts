@@ -50,6 +50,7 @@ function commandsFor(s: Scenario): Record<string, (a: Record<string, unknown>) =
     open_sources: () => true,
     open_licences: () => false,
     open_keyboard_shortcuts: () => true,
+    open_help: () => true,
     engines: () => s.engines,
     // Presets.
     presets: () => s.presets,

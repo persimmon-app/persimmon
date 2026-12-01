@@ -11,7 +11,8 @@
   <div class="wheel">
     <div>
       <p class="name">The format wheel</p>
-      <p class="what">Hold ⇧ while dragging files anywhere to pick a format at the pointer. It watches only for that, and asks for no permission.</p>
+      <p class="what">Hold ⇧ while dragging files anywhere to pick a format at the pointer.</p>
+      <p class="what">It needs no Accessibility or Input Monitoring access. The first time you turn it on, macOS asks whether Persimmon may send notifications, so a conversion that fails while the window is closed can tell you.</p>
     </div>
     <Switch checked={wheel} label="The format wheel" text={wheel ? "ON" : "OFF"} onchange={onWheel} />
   </div>

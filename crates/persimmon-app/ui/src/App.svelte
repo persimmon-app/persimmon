@@ -8,7 +8,7 @@
   import CombineRow from "./components/CombineRow.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import EmptyState from "./components/EmptyState.svelte";
-  import FirstRun from "./components/FirstRun.svelte";
+  import IntroCard from "./components/IntroCard.svelte";
   import { rowToCancel, upsert as merge, without } from "./lib/rows";
   import StatusBar from "./components/StatusBar.svelte";
   import ConfirmQuit from "./components/ConfirmQuit.svelte";
@@ -37,11 +37,10 @@
   // A notification's batch is shown once: leaving History forgets it.
   $effect(() => { if (view !== "history") focusBatch = null; });
   let settings = $state<SettingsView | null>(null);
-  /** The first-run card, decided once when the settings first arrive, so
-   * its confirmation stays after it's been answered. */
-  let firstRun = $state(false);
-  /** The wheel tip, for someone who had Persimmon before the wheel. */
-  const showTip = $derived(!!settings && !settings.newInstall && !settings.wheelTipSeen && !settings.wheel);
+  /** The card that introduces the wheel (UI-44): on first run, or as a tip
+   * for someone who had Persimmon before it. Decided once, when the
+   * settings first arrive, so its confirmation stays after an answer. */
+  let intro: "first-run" | "upgrade" | null = $state(null);
   const mode: QueueMode = $derived(settings?.mode ?? "convert");
   let picking = false;
   let presets: PresetView[] = $state([]);
@@ -229,7 +228,10 @@
 
   onMount(() => {
     ipc.queueRows().then((r) => r.forEach(upsert));
-    ipc.getSettings().then((s) => { settings = s; firstRun = !!s && s.newInstall && !s.firstRunSeen; });
+    ipc.getSettings().then((s) => {
+      settings = s;
+      intro = !s ? null : s.newInstall ? (s.firstRunSeen ? null : "first-run") : (!s.wheelTipSeen && !s.wheel ? "upgrade" : null);
+    });
     ipc.presets().then((p) => (presets = p));
     refreshHistory();
     refreshWatch();
@@ -283,13 +285,13 @@
         onDismissReport={() => (report = null)} />
     {:else if rows.length === 0}
       <div class="queue">
-        {#if firstRun}
-          <FirstRun onWheel={(on) => ipc.setWheel(on).then((s) => (settings = s))}
-            onDismiss={() => ipc.dismissCard("firstRun").then((s) => (settings = s))} />
+        {#if intro}
+          {@const card = intro === "first-run" ? "firstRun" : "wheelTip"}
+          <IntroCard variant={intro}
+            onTurnOn={async () => { settings = await ipc.setWheel(true); settings = await ipc.dismissCard(card); }}
+            onNotNow={() => ipc.dismissCard(card).then((s) => (settings = s))} />
         {/if}
-        <EmptyState onAdd={pick} showTip={showTip && !firstRun}
-          onTurnOn={async () => { settings = await ipc.setWheel(true); settings = await ipc.dismissCard("wheelTip"); }}
-          onDismissTip={() => ipc.dismissCard("wheelTip").then((s) => (settings = s))} />
+        <EmptyState {mode} onAdd={pick} onInstallHelp={() => ipc.openHelp("install")} />
       </div>
     {:else}
       <!-- A click on the queue's empty space clears the selection, so the

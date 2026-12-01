@@ -106,3 +106,5 @@ export const onShowBatch = (f: (id: string) => void): Promise<UnlistenFn> => lis
 
 /** System Settings → Keyboard → Keyboard Shortcuts, where Services are shown or hidden. */
 export const openKeyboardShortcuts = () => invoke<boolean>("open_keyboard_shortcuts");
+/** A README page in the browser: "readme", or how to install prsm. */
+export const openHelp = (page: "readme" | "install") => invoke<boolean>("open_help", { page });

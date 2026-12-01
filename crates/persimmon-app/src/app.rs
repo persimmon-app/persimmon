@@ -820,6 +820,30 @@ fn open_sources() -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// A page of the README, opened in the browser: the app itself has no
+/// network code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HelpPage {
+    Readme,
+    Install,
+}
+
+pub fn help_url(page: HelpPage) -> &'static str {
+    match page {
+        HelpPage::Readme => "https://github.com/persimmon-app/persimmon#readme",
+        HelpPage::Install => "https://github.com/persimmon-app/persimmon#installing",
+    }
+}
+
+#[tauri::command]
+fn open_help(page: HelpPage) -> bool {
+    std::process::Command::new("/usr/bin/open")
+        .arg(help_url(page))
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 /// Every window hides when closed. Closing the main window must not leave
 /// the app running with nothing on screen (the hidden drop and Settings
 /// windows keep it alive), so it hides too and the Dock icon brings it
@@ -1075,6 +1099,7 @@ pub fn run() {
             pick_files,
             set_target,
             set_quality,
+            open_help,
             targets,
             remove_rows,
             reorder_input,
@@ -1898,6 +1923,18 @@ mod tests {
         assert!(super::retry_rows(&mut q, &batch, 0, &presets).is_empty());
         assert!(super::retry_rows(&mut q, &batch, 9, &presets).is_empty());
         let _ = std::fs::remove_dir_all(d.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn help_urls() {
+        assert_eq!(
+            super::help_url(super::HelpPage::Readme),
+            "https://github.com/persimmon-app/persimmon#readme"
+        );
+        assert_eq!(
+            super::help_url(super::HelpPage::Install),
+            "https://github.com/persimmon-app/persimmon#installing"
+        );
     }
 
     #[test]
