@@ -204,6 +204,7 @@ mod tests {
                         file: None,
                         reason: "it's damaged".into(),
                         fix: None,
+                        action: None,
                     },
                 },
             },

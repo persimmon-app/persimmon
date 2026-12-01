@@ -914,6 +914,7 @@ mod tests {
                     file: None,
                     reason: "x".into(),
                     fix: None,
+                    action: None,
                 },
             },
             undone: false,

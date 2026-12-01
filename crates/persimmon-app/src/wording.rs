@@ -17,6 +17,38 @@ pub struct Shown {
     pub file: Option<PathBuf>,
     pub reason: String,
     pub fix: Option<String>,
+    /// What the fix's link does, when one click can do it (UI-12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<FixAction>,
+}
+
+/// A fix the window can do with one click: its link's words live in the
+/// window (QueueRow).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FixAction {
+    /// Take the row out of the queue: the engine had no fix.
+    Remove,
+    /// Pick another format for the row in the toolbar.
+    PickFormat,
+    /// Choose another output folder in Settings.
+    ChooseOutputFolder,
+    /// Read how to install what's missing.
+    Install,
+}
+
+/// The one-click fix for an engine fix, if there is one.
+pub fn fix_action(kind: &FixKind) -> Option<FixAction> {
+    match kind {
+        FixKind::ChooseOutputFolder => Some(FixAction::ChooseOutputFolder),
+        FixKind::AddTarget
+        | FixKind::PickAudioTarget
+        | FixKind::PickVideoTarget
+        | FixKind::SeeFormats
+        | FixKind::ShrinkOrPickTarget { .. } => Some(FixAction::PickFormat),
+        FixKind::InstallFfmpeg => Some(FixAction::Install),
+        _ => None,
+    }
 }
 
 fn lossy<S: serde::Serializer>(p: &Option<PathBuf>, s: S) -> Result<S::Ok, S::Error> {
@@ -61,6 +93,7 @@ pub fn app_error(
         file: Some(file.to_path_buf()),
         reason: reason.into(),
         fix: fix.map(Into::into),
+        action: None,
     }
 }
 
@@ -75,6 +108,10 @@ pub fn shown(e: &Error) -> Shown {
         file: e.file.clone(),
         reason: reason(&e.reason),
         fix: Some(e.fix.as_ref().map_or_else(|| FALLBACK_FIX.into(), fix)),
+        action: e
+            .fix
+            .as_ref()
+            .map_or(Some(FixAction::Remove), |f| fix_action(&f.kind)),
     }
 }
 
@@ -195,6 +232,42 @@ fn fix(f: &Fix) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixes_that_can_be_done_have_an_action() {
+        use FixKind as K;
+        let cases = [
+            (K::ChooseOutputFolder, Some(FixAction::ChooseOutputFolder)),
+            (K::AddTarget, Some(FixAction::PickFormat)),
+            (K::PickAudioTarget, Some(FixAction::PickFormat)),
+            (K::PickVideoTarget, Some(FixAction::PickFormat)),
+            (K::SeeFormats, Some(FixAction::PickFormat)),
+            (
+                K::ShrinkOrPickTarget { max: 16383 },
+                Some(FixAction::PickFormat),
+            ),
+            (K::InstallFfmpeg, Some(FixAction::Install)),
+            (K::Plain, None),
+            (K::PageRange, None),
+        ];
+        for (kind, action) in cases {
+            assert_eq!(fix_action(&kind), action, "{kind:?}");
+        }
+        let bare = Error::new(ErrorCode::CorruptInput, "it's damaged");
+        assert_eq!(shown(&bare).action, Some(FixAction::Remove));
+        assert_eq!(
+            serde_json::to_value(FixAction::ChooseOutputFolder).unwrap(),
+            "chooseOutputFolder"
+        );
+    }
+
+    #[test]
+    fn a_shown_error_without_an_action_still_loads() {
+        let old = r#"{"code":"CORRUPT_INPUT","file":null,"reason":"r","fix":null}"#;
+        let s: Shown = serde_json::from_str(old).unwrap();
+        assert_eq!(s.action, None);
+        assert!(!serde_json::to_string(&s).unwrap().contains("action"));
+    }
 
     #[test]
     fn engine_notes_become_sentences() {
@@ -427,7 +500,7 @@ mod tests {
         let e = Error::new(ErrorCode::InputNotFound, "no such file").with_file("/a.png");
         assert_eq!(
             serde_json::to_value(shown(&e)).unwrap(),
-            serde_json::json!({"code": "INPUT_NOT_FOUND", "file": "/a.png", "reason": "no such file", "fix": FALLBACK_FIX})
+            serde_json::json!({"code": "INPUT_NOT_FOUND", "file": "/a.png", "reason": "no such file", "fix": FALLBACK_FIX, "action": "remove"})
         );
     }
 

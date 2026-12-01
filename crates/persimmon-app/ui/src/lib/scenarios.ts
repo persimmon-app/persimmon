@@ -3,7 +3,7 @@
 // (`?scenario=receiving`, `settings.html?scenario=finder-off`,
 // `wheel.html?offer=mixed`, `drop.html?state=running`), so each screen can
 // be looked at in each state (UI-31). Production builds leave this out.
-import type { BatchView, EnginesView, NotificationsState, PresetView, RowView, RuleView, SettingsView, WheelShow } from "./types";
+import type { BatchView, EnginesView, FixAction, NotificationsState, PresetView, RowView, RuleView, SettingsView, WheelShow } from "./types";
 import { NOW, batch, presets, view } from "../test/fixtures";
 
 export type ScenarioName =
@@ -71,8 +71,12 @@ const FIXES: Record<(typeof CODES)[number], string | null> = {
   OUTPUT_NOT_WRITABLE: "Choose another output folder in Settings → Output.", INPUT_NOT_FOUND: "Remove this file from the queue.",
   UNSUPPORTED_CONVERSION: "Pick another format.", OUTPUT_EXISTS: "Remove or rename the existing file.", CANCELLED: null,
 };
+const ACTIONS: Partial<Record<(typeof CODES)[number], FixAction>> = {
+  UNSUPPORTED_INPUT: "pickFormat", UNSUPPORTED_CONVERSION: "pickFormat", BACKEND_MISSING: "install",
+  CORRUPT_INPUT: "remove", INPUT_NOT_FOUND: "remove", OUTPUT_NOT_WRITABLE: "chooseOutputFolder",
+};
 const ERROR_ROWS = (): RowView[] =>
-  CODES.map((code, i) => base(`file-${i + 1}.png`, { from: "png", to: "webp", state: "failed", error: { code, file: `/Users/me/Pictures/file-${i + 1}.png`, reason: `a ${code.toLowerCase().replace(/_/g, " ")} failure`, fix: FIXES[code] } } as Partial<RowView>));
+  CODES.map((code, i) => base(`file-${i + 1}.png`, { from: "png", to: "webp", state: "failed", error: { code, file: `/Users/me/Pictures/file-${i + 1}.png`, reason: `a ${code.toLowerCase().replace(/_/g, " ")} failure`, fix: FIXES[code], action: ACTIONS[code] ?? null } } as Partial<RowView>));
 
 const RULE_FIX = "Press Scan now to try again, or choose another folder for this rule.";
 const WATCH_RULES = (): RuleView[] => [

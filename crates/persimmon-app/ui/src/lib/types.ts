@@ -7,11 +7,15 @@ export type RowId = number;
 export type Operation = "convert" | "compress" | "extract" | "merge" | "split";
 export type Quality = "low" | "medium" | "high" | "max";
 
+/** What a failure's fix can do with one click (UI-12, wording.rs). */
+export type FixAction = "remove" | "pickFormat" | "chooseOutputFolder" | "install";
+
 export interface Shown {
   code: string;
   file: string | null;
   reason: string;
   fix: string | null;
+  action?: FixAction | null;
 }
 
 export type RowState =

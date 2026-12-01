@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import type { FormatId, QueueMode, RowView } from "./types";
+import type { FormatId, QueueMode, RowView, Shown } from "./types";
 
 /** Sizes in decimal units, as Finder shows them (DD-33). */
 export function size(bytes: number): string {
@@ -78,6 +78,18 @@ export function noteMessage(note: AddNote): string {
   if (note.already > 0) parts.push(alreadyMessage(note.already));
   if (note.skipped) parts.push(skippedMessage(note.skipped));
   return parts.join(" · ");
+}
+
+/** Names that keep their capital mid-sentence. */
+const PROPER = ["Photos", "Persimmon", "Finder", "Settings", "System", "Terminal"];
+
+/** A failure's reason and fix on one quiet line (UI-12): "The disk is full —
+ * free some space, then drag it in again." */
+export function whyLine(e: Shown): string {
+  if (!e.fix) return e.reason;
+  const first = e.fix.split(/\s/)[0].replace(/'s$/, "");
+  const keep = PROPER.includes(first) || /[A-Z]/.test(first.slice(1));
+  return `${e.reason} — ${keep ? e.fix : e.fix[0].toLowerCase() + e.fix.slice(1)}`;
 }
 
 export function plural(n: number, one: string, many = `${one}s`): string {

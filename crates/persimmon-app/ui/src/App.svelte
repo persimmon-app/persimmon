@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The main window: toolbar, queue, status bar (canvas "macOS — Main window"). -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import Toolbar from "./components/Toolbar.svelte";
   import QueueRow from "./components/QueueRow.svelte";
@@ -23,7 +23,7 @@
   import { lastUndoable as newestUndoable, undoMessage } from "./lib/undo";
   import { clicked, moved } from "./lib/selection";
   import { queueOwnsKey } from "./lib/keys";
-  import type { BatchView, FormatId, HistoryFilter, Quality, NotificationsState, PresetView, QueueMode, Rule, RowId, RowView, RuleDraftView, RuleView, SettingsView, Shown, UndoReport } from "./lib/types";
+  import type { BatchView, FixAction, FormatId, HistoryFilter, Quality, NotificationsState, PresetView, QueueMode, Rule, RowId, RowView, RuleDraftView, RuleView, SettingsView, Shown, UndoReport } from "./lib/types";
 
   let rows: RowView[] = $state([]);
   let selected: RowId[] = $state([]);
@@ -201,6 +201,17 @@
     grid?.focus();
   }
 
+  /** A failure's fix, done from its link (UI-12). */
+  async function fix(id: RowId, action: FixAction) {
+    if (action === "remove") return remove([id]);
+    if (action === "chooseOutputFolder") return ipc.openSettings();
+    if (action === "install") return ipc.openHelp("install");
+    // Pick a format: this row alone, then the toolbar's picker.
+    selected = [id]; anchor = id;
+    await tick();
+    document.querySelector<HTMLSelectElement>(".toolbar select")?.focus();
+  }
+
   function move(by: number, extend: boolean) {
     ({ selected, anchor } = moved(rows.map((r) => r.id), { selected, anchor }, by, extend));
   }
@@ -315,11 +326,12 @@
             <CombineRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)}
               onSelect={(id, e) => select(id, e.shiftKey ? "range" : e.metaKey ? "toggle" : "replace")}
               onCancel={(id) => ipc.cancelRow(id)} onRetry={(id) => ipc.retryRow(id)} onReveal={(id) => reveal(ipc.revealRow(id))}
-              onReorder={reorder} onRemoveInput={removeInput} />
+              onFix={fix} onReorder={reorder} onRemoveInput={removeInput} />
           {:else}
             <QueueRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)}
               onSelect={(id, e) => select(id, e.shiftKey ? "range" : e.metaKey ? "toggle" : "replace")}
-              onCancel={(id) => ipc.cancelRow(id)} onRetry={(id) => ipc.retryRow(id)} onReveal={(id) => reveal(ipc.revealRow(id))} />
+              onCancel={(id) => ipc.cancelRow(id)} onRetry={(id) => ipc.retryRow(id)} onReveal={(id) => reveal(ipc.revealRow(id))}
+              onFix={fix} />
           {/if}
         {/each}
       </div>

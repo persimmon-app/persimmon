@@ -5,11 +5,11 @@
   import Chip from "./Chip.svelte";
   import type { Snippet } from "svelte";
   import Icon from "./Icon.svelte";
-  import { badge, size, target } from "../lib/format";
-  import type { RowId, RowView } from "../lib/types";
+  import { badge, size, target, whyLine } from "../lib/format";
+  import type { FixAction, RowId, RowView } from "../lib/types";
 
   let {
-    row, selected, active = false, focused = false, onCancel, onRetry, onReveal, onSelect, lead, after,
+    row, selected, active = false, focused = false, onCancel, onRetry, onReveal, onSelect, onFix = () => {}, lead, after,
   }: {
     row: RowView; selected: boolean;
     /** The grid's active row: only its controls are in the tab order. */
@@ -18,11 +18,19 @@
     focused?: boolean;
     onCancel: (id: RowId) => void; onRetry: (id: RowId) => void;
     onReveal: (id: RowId) => void; onSelect: (id: RowId, e: MouseEvent) => void;
+    /** A failure's fix, done (UI-12). */
+    onFix?: (id: RowId, action: FixAction) => void;
     /** Before the row's line, and below it: the Combine row's disclosure
      * and its inputs, inside the row's one grid cell. */
     lead?: Snippet; after?: Snippet;
   } = $props();
   const tab = $derived(active ? 0 : -1);
+  /** A finished or cancelled row's action waits for hover, selection or the
+   * active row (D7); a failed row's Retry never does. */
+  const quiet = $derived(!selected && !active ? "quiet" : "");
+  const FIX_WORDS: Record<FixAction, string> = {
+    remove: "Remove this file", pickFormat: "Pick a format", chooseOutputFolder: "Choose a folder", install: "How to install",
+  };
 
   const percent = $derived(row.state === "running" && row.fraction !== null ? Math.round(row.fraction * 100) : null);
   const outputName = $derived(row.output ? row.output.split("/").pop() : "");
@@ -87,7 +95,12 @@
     {/if}
     {#if row.note}{#each row.note.split("\n") as line, i (i)}<span class="note">{line}</span>{/each}{/if}
     {#if row.state === "failed"}
-      <span class="why">{culprit}{row.error.reason}{#if row.error.fix}{" — "}{row.error.fix}{/if}</span>
+      <span class="why">{culprit}{whyLine(row.error)}
+        {#if row.error.action}
+          {@const action = row.error.action}
+          <Button variant="text" size="small" class="fix" tabindex={tab} onclick={(e) => { e.stopPropagation(); onFix(row.id, action); }}>{FIX_WORDS[action]}</Button>
+        {/if}
+      </span>
     {/if}
   </div>
   <span class="sizes">{sizes}</span>
@@ -104,9 +117,9 @@
     {#if row.state === "running" || row.state === "receiving"}
       <button class="icon" tabindex={tab} aria-label="Cancel {row.name}" title="Cancel (⌘.)" onclick={(e) => { e.stopPropagation(); onCancel(row.id); }}><Icon name="close" size={14} /></button>
     {:else if row.state === "done"}
-      <Button variant="text" size="small" tabindex={tab} ariaLabel="Reveal {outputName} in Finder" title="Reveal in Finder (⇧⌘R)" onclick={(e) => { e.stopPropagation(); onReveal(row.id); }}>Reveal</Button>
+      <Button variant="text" size="small" class={quiet} tabindex={tab} ariaLabel="Reveal {outputName} in Finder" title="Reveal in Finder (⇧⌘R)" onclick={(e) => { e.stopPropagation(); onReveal(row.id); }}>Reveal</Button>
     {:else if (row.state === "failed" || row.state === "cancelled") && row.inputs.length > 0}
-      <Button variant="text" size="small" tabindex={tab} ariaLabel="Retry {row.name}" title="Retry (⌘R)" onclick={(e) => { e.stopPropagation(); onRetry(row.id); }}>Retry</Button>
+      <Button variant="text" size="small" class={row.state === "cancelled" ? quiet : ""} tabindex={tab} ariaLabel="Retry {row.name}" title="Retry (⌘R)" onclick={(e) => { e.stopPropagation(); onRetry(row.id); }}>Retry</Button>
     {/if}
   </span>
 </div>
@@ -151,7 +164,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .why { font-size: var(--text-meta); color: var(--error-text); }
+  .why { font-size: var(--text-meta); color: var(--muted); }
+  .why :global(.fix) { color: var(--accent-text); height: auto; padding: 0 var(--space-1); }
+  .action :global(.quiet) { opacity: 0; transition: opacity var(--duration-fast) var(--ease-standard); }
+  .row:hover .action :global(.quiet), .action:focus-within :global(.quiet) { opacity: 1; }
   .note { font-size: var(--text-meta); color: var(--muted); }
   .bar { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
   .fill { height: 100%; background: var(--accent); }

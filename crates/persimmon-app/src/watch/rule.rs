@@ -192,6 +192,7 @@ pub fn check(
             file: None,
             reason: "Match files needs at least one pattern".into(),
             fix: Some("Type a pattern such as *.jpg.".into()),
+            action: None,
         });
     }
     if let Some(id) = &rule.preset {

@@ -149,6 +149,8 @@ fn start_state(e: &Error, folder: &Path) -> WatchState {
             error: Shown {
                 file: Some(folder.to_path_buf()),
                 fix: Some(RULE_FIX.to_string()),
+                // A rule's fix is Scan now or another folder, not a row's.
+                action: None,
                 ..shown(e)
             },
         },

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { alreadyMessage, appliedMessage, cantBecomeMessage, modeChangeMessage, noteMessage, skippedMessage, target } from "./format";
+import { alreadyMessage, appliedMessage, cantBecomeMessage, modeChangeMessage, noteMessage, skippedMessage, target, whyLine } from "./format";
 import type { RowView } from "./types";
 
 const row = (over: Partial<RowView>) => ({ op: "convert", from: "png", to: "jpeg", ...over }) as RowView;
@@ -42,5 +42,12 @@ describe("format", () => {
     expect(modeChangeMessage("extract", 1)).toBe("New files will be extracted. The file already here keeps its job.");
     expect(modeChangeMessage("convert", 2)).toBe("New files will be converted. The 2 files already here keep their job.");
     expect(modeChangeMessage("combine", 2)).toBe("New files will be combined. The 2 files already here keep their job.");
+  });
+  it("the why line joins reason and fix quietly", () => {
+    expect(whyLine({ code: "X", file: null, reason: "The disk is full", fix: "Free some space, then drag it in again." })).toBe(
+      "The disk is full — free some space, then drag it in again.");
+    expect(whyLine({ code: "X", file: null, reason: "Office formats need LibreOffice", fix: "LibreOffice isn't installed." })).toBe(
+      "Office formats need LibreOffice — LibreOffice isn't installed.");
+    expect(whyLine({ code: "X", file: null, reason: "It's damaged", fix: null })).toBe("It's damaged");
   });
 });

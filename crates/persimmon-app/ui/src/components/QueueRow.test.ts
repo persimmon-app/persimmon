@@ -15,9 +15,9 @@ function row(state: object): RowView {
 }
 
 function show(r: RowView) {
-  const handlers = { onCancel: vi.fn(), onRetry: vi.fn(), onReveal: vi.fn(), onSelect: vi.fn() };
-  const { container } = render(QueueRow, { row: r, selected: false, ...handlers });
-  return { container, ...handlers };
+  const handlers = { onCancel: vi.fn(), onRetry: vi.fn(), onReveal: vi.fn(), onSelect: vi.fn(), onFix: vi.fn() };
+  const { container, unmount } = render(QueueRow, { row: r, selected: false, ...handlers });
+  return { container, unmount, ...handlers };
 }
 
 describe("QueueRow", () => {
@@ -114,7 +114,7 @@ describe("QueueRow", () => {
     }));
     expect(screen.getByText("Failed")).toBeTruthy();
     expect(screen.getByText(/no such file/)).toBeTruthy();
-    expect(screen.getByText(/Pick an output format\./)).toBeTruthy();
+    expect(screen.getByText(/no such file — pick an output format\./)).toBeTruthy();
     await fireEvent.click(screen.getByLabelText("Retry a.png"));
     expect(onRetry).toHaveBeenCalledWith(1);
   });
@@ -139,6 +139,47 @@ describe("QueueRow", () => {
       error: { code: "UNSUPPORTED_INPUT", file: "/x/Photos Library.photoslibrary/b.jpeg", reason: "This is Photos' preview, not your original", fix: null },
     }));
     expect(screen.getByText(/b\.jpeg: This is Photos' preview/)).toBeTruthy();
+  });
+
+  it("a finished row's action is quiet until wanted", async () => {
+    const h = { onCancel: vi.fn(), onRetry: vi.fn(), onReveal: vi.fn(), onSelect: vi.fn() };
+    for (const [state, name] of [[{ state: "done", outputSize: 3 }, "Reveal a.jpg in Finder"], [{ state: "cancelled" }, "Retry a.png"]] as const) {
+      const { rerender, unmount } = render(QueueRow, { row: row(state), selected: false, ...h });
+      expect(screen.getByLabelText(name).classList.contains("quiet"), name).toBe(true);
+      await rerender({ selected: true });
+      expect(screen.getByLabelText(name).classList.contains("quiet"), name).toBe(false);
+      await rerender({ selected: false, active: true });
+      expect(screen.getByLabelText(name).classList.contains("quiet"), name).toBe(false);
+      unmount();
+    }
+  });
+
+  it("a failed row's Retry is always shown", () => {
+    show(row({ state: "failed", error: { code: "X", file: null, reason: "r", fix: null } }));
+    expect(screen.getByLabelText("Retry a.png").classList.contains("quiet")).toBe(false);
+  });
+
+  it("a failed row's reason is muted on its second line, with the fix as a link", async () => {
+    const { container, onFix } = show(row({
+      state: "failed",
+      error: { code: "UNSUPPORTED_CONVERSION", file: "/x/a.png", reason: "This file can't become MP4", fix: "Pick one of the formats this file can become.", action: "pickFormat" },
+    }));
+    expect(container.querySelector(".why")!.textContent).toContain("This file can't become MP4 — pick one of the formats this file can become.");
+    const why = source.slice(source.indexOf("  .why {"), source.indexOf("}", source.indexOf("  .why {")));
+    expect(why).toContain("var(--muted)");
+    expect(why).not.toContain("error");
+    expect(container.querySelector(".status")!.textContent).toContain("Failed");
+    await fireEvent.click(screen.getByRole("button", { name: "Pick a format" }));
+    expect(onFix).toHaveBeenCalledWith(1, "pickFormat");
+  });
+
+  it("each fix action has its words", () => {
+    const words = { remove: "Remove this file", pickFormat: "Pick a format", chooseOutputFolder: "Choose a folder", install: "How to install" };
+    for (const [action, text] of Object.entries(words)) {
+      const { unmount } = show(row({ state: "failed", error: { code: "X", file: null, reason: "r", fix: "f.", action } }));
+      expect(screen.getByRole("button", { name: text }), action).toBeTruthy();
+      unmount();
+    }
   });
 
   it("shows a cancelled row with Retry", () => {
