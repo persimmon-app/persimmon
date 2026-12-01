@@ -20,6 +20,8 @@
     { id: "extract", label: "Extract", key: "⌃⌘3", icon: "extract" },
     { id: "combine", label: "Combine", key: "⌃⌘4", icon: "combine" },
   ];
+  /** The active preset's name, for the checked mode's label (UI-05). */
+  const presetName = $derived(presets.find((p) => p.id === preset)?.name ?? null);
   /** One tab stop for the group: the checked mode, or the current one
    * while a preset is active. The arrow keys move and select (macOS). */
   const buttons: { focus(): void }[] = $state([]);
@@ -36,12 +38,13 @@
   <p class="label" id="mode-label">MODE</p>
   <div role="radiogroup" aria-labelledby="mode-label">
     {#each modes as m, i (m.id)}
-      <SidebarItem role="radio" ariaChecked={mode === m.id && !preset} current={mode === m.id && !preset && view === "queue"}
+      <SidebarItem role="radio" ariaChecked={mode === m.id} current={mode === m.id && !preset && view === "queue"} quiet={mode === m.id}
+        ariaLabel={mode === m.id && presetName ? `${m.label} · ${presetName}` : undefined}
         tabindex={mode === m.id ? 0 : -1} bind:this={buttons[i]} onkeydown={(e) => key(e, m.id)}
         icon={m.icon} label={m.label} shortcut={m.key} onclick={() => onMode(m.id)} />
     {/each}
   </div>
-  {#if presets.length}<PresetList {presets} active={preset} {onPreset} />{/if}
+  {#if presets.length}<PresetList {presets} active={preset} {onPreset} inFront={view === "queue"} />{/if}
   <p class="label">AUTOMATION</p>
   <SidebarItem ariaPressed={view === "watch"} current={view === "watch"} onclick={onWatch} icon="watch" label="Watch folders"
     badge={watchBadge > 0 ? { value: watchBadge, label: `${watchBadge} active` } : undefined} />

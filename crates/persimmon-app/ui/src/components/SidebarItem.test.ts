@@ -39,4 +39,11 @@ describe("SidebarItem", () => {
     expect(b.getAttribute("title")).toBe("Web image (prsm convert --to webp)");
     expect(b.querySelector(".label")?.textContent).toBe("Web image");
   });
+
+  it("quiet marks the item without the accent, and a label can name more", () => {
+    render(SidebarItem, { icon: "convert", label: "Convert", current: false, quiet: true, ariaLabel: "Convert · Web image", onclick: vi.fn() });
+    const b = screen.getByRole("button", { name: "Convert · Web image" });
+    expect(b.classList.contains("quiet")).toBe(true);
+    expect(b.classList.contains("current")).toBe(false);
+  });
 });

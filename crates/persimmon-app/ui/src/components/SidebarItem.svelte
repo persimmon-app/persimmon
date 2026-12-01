@@ -5,11 +5,17 @@
 <script lang="ts">
   import Icon, { type IconName } from "./Icon.svelte";
 
-  let { icon, label, title, current, shortcut, badge, onclick, onkeydown, tabindex, role, ariaChecked, ariaPressed }: {
+  let { icon, label, title, current, quiet = false, ariaLabel, shortcut, badge, onclick, onkeydown, tabindex, role, ariaChecked, ariaPressed }: {
     /** None for a preset, which has no glyph of its own. */
     icon?: IconName; label: string;
     /** Defaults to "label (shortcut)"; a preset shows its command instead. */
-    title?: string; current: boolean; shortcut?: string;
+    title?: string; current: boolean;
+    /** Current, but not where the eye should go: the mode while a preset
+     * or another view is in front (UI-05). */
+    quiet?: boolean;
+    /** When the visible label says less than the item is. */
+    ariaLabel?: string;
+    shortcut?: string;
     badge?: { value: number; label: string };
     onclick: () => void; onkeydown?: (e: KeyboardEvent) => void;
     tabindex?: number; role?: "radio"; ariaChecked?: boolean; ariaPressed?: boolean;
@@ -19,7 +25,7 @@
   export function focus(): void { el?.focus(); }
 </script>
 
-<button bind:this={el} type="button" class:current {role} {tabindex} aria-checked={ariaChecked} aria-pressed={ariaPressed}
+<button bind:this={el} type="button" class:current class:quiet={quiet && !current} aria-label={ariaLabel} {role} {tabindex} aria-checked={ariaChecked} aria-pressed={ariaPressed}
   title={title ?? (shortcut ? `${label} (${shortcut})` : undefined)} {onclick} {onkeydown}>
   {#if icon}<Icon name={icon} size={16} />{/if} <span class="label">{label}</span>
   {#if shortcut}<span class="key">{shortcut}</span>{/if}
@@ -37,6 +43,7 @@
   button:hover { box-shadow: inset 0 0 0 999px var(--hover); }
   button:active { box-shadow: inset 0 0 0 999px var(--pressed); }
   button.current { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
+  button.quiet { background: var(--selected-bg); color: var(--text); font-weight: 600; }
   button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .key { margin-left: auto; font-family: var(--font-data); font-size: var(--text-label); font-weight: 400; color: var(--faint); }

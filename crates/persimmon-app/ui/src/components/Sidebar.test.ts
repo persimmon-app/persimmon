@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import Sidebar from "./Sidebar.svelte";
+import { presets } from "../test/fixtures";
 
 describe("Sidebar", () => {
   it("marks the current mode and switches on click", async () => {
@@ -38,5 +39,31 @@ describe("Sidebar", () => {
   it("shows no badge without active rules", () => {
     render(Sidebar, { mode: "convert", onMode: vi.fn(), watchBadge: 0 });
     expect(screen.getByRole("button", { name: /Watch folders/ }).querySelector(".badge")).toBeNull();
+  });
+  it("the current mode is checked even with a preset", () => {
+    render(Sidebar, { mode: "convert", onMode: vi.fn(), preset: "web-image", presets });
+    const convert = screen.getByRole("radio", { name: "Convert · Web image" });
+    expect(convert.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("in other views the mode stays, quietly", () => {
+    render(Sidebar, { mode: "convert", onMode: vi.fn(), view: "history" });
+    const convert = screen.getByRole("radio", { name: /Convert/ });
+    expect(convert.getAttribute("aria-checked")).toBe("true");
+    expect(convert.classList.contains("quiet")).toBe(true);
+    expect(convert.classList.contains("current")).toBe(false);
+  });
+
+  it("a preset makes the mode quiet and the preset current", () => {
+    render(Sidebar, { mode: "convert", onMode: vi.fn(), preset: "web-image", presets });
+    expect(screen.getByRole("radio", { name: /Convert/ }).classList.contains("quiet")).toBe(true);
+    expect(screen.getByRole("radio", { name: /^Web image/ }).classList.contains("current")).toBe(true);
+  });
+
+  it("a preset is quiet in other views", () => {
+    render(Sidebar, { mode: "convert", onMode: vi.fn(), preset: "web-image", presets, view: "watch" });
+    const web = screen.getByRole("radio", { name: /^Web image/ });
+    expect(web.classList.contains("quiet")).toBe(true);
+    expect(web.classList.contains("current")).toBe(false);
   });
 });

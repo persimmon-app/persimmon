@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { alreadyMessage, appliedMessage, cantBecomeMessage, noteMessage, skippedMessage, target } from "./format";
+import { alreadyMessage, appliedMessage, cantBecomeMessage, modeChangeMessage, noteMessage, skippedMessage, target } from "./format";
 import type { RowView } from "./types";
 
 const row = (over: Partial<RowView>) => ({ op: "convert", from: "png", to: "jpeg", ...over }) as RowView;
@@ -36,5 +36,11 @@ describe("format", () => {
   it("says which files keep their format", () => {
     expect(cantBecomeMessage(2, "jpeg")).toBe("2 files can’t become JPEG — they keep their format");
     expect(cantBecomeMessage(1, "jpeg")).toBe("1 file can’t become JPEG — it keeps its format");
+  });
+  it("modeChangeMessage says what new files get", () => {
+    expect(modeChangeMessage("compress", 6)).toBe("New files will be compressed. The 6 files already here keep their job.");
+    expect(modeChangeMessage("extract", 1)).toBe("New files will be extracted. The file already here keeps its job.");
+    expect(modeChangeMessage("convert", 2)).toBe("New files will be converted. The 2 files already here keep their job.");
+    expect(modeChangeMessage("combine", 2)).toBe("New files will be combined. The 2 files already here keep their job.");
   });
 });

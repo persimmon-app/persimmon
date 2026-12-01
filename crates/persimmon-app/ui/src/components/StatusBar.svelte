@@ -63,7 +63,7 @@
   .failed { color: var(--error-text); }
   .status > span { white-space: nowrap; }
   /* At the window's narrowest the counts give way, never the buttons. */
-  .counts { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .counts { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex-shrink: 4; }
   .message { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; color: var(--text); }
   .message .text { overflow: hidden; text-overflow: ellipsis; }
   .message.warning { color: var(--error-text); }

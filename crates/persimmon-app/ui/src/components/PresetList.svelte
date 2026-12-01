@@ -4,7 +4,11 @@
   import SidebarItem from "./SidebarItem.svelte";
   import type { PresetView } from "../lib/types";
   import { nextRadio } from "../lib/radio";
-  let { presets, active, onPreset }: { presets: PresetView[]; active: string | null; onPreset: (id: string) => void } = $props();
+  let { presets, active, onPreset, inFront = true }: {
+    presets: PresetView[]; active: string | null; onPreset: (id: string) => void;
+    /** The queue is the view: the active preset is current, else quiet. */
+    inFront?: boolean;
+  } = $props();
 
   /** One tab stop: the active preset, else the first. Arrows move and
    * select, as the modes above do. */
@@ -22,7 +26,7 @@
 <p class="label" id="presets-label">PRESETS</p>
 <div role="radiogroup" aria-labelledby="presets-label">
   {#each presets as p, i (p.id)}
-    <SidebarItem role="radio" ariaChecked={active === p.id} current={active === p.id}
+    <SidebarItem role="radio" ariaChecked={active === p.id} current={active === p.id && inFront} quiet={active === p.id}
       tabindex={stop === p.id ? 0 : -1} bind:this={buttons[i]} onkeydown={(e) => key(e, p.id)}
       label={p.name} title="{p.name} ({p.command})" shortcut={p.shortcut ? `⌘${p.shortcut}` : undefined}
       onclick={() => onPreset(p.id)} />

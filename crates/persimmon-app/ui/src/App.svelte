@@ -17,7 +17,7 @@
   import RuleEditor from "./components/RuleEditor.svelte";
   import { midnight } from "./lib/watch";
   import * as ipc from "./lib/ipc";
-  import { appliedMessage, cantBecomeMessage, noteMessage, plural, size } from "./lib/format";
+  import { appliedMessage, cantBecomeMessage, modeChangeMessage, noteMessage, plural, size } from "./lib/format";
   import { controlFor, primary } from "./lib/toolbar";
   import { MessageSlot } from "./lib/messages.svelte";
   import { lastUndoable as newestUndoable, undoMessage } from "./lib/undo";
@@ -81,8 +81,12 @@
   }
 
   async function chooseMode(m: QueueMode) {
+    const changed = m !== mode;
     settings = await ipc.setMode(m);
     view = "queue";
+    // Rows already here keep their job: say so once (spec D3).
+    const waiting = rows.filter((r) => r.state === "queued" || r.state === "receiving").length;
+    if (changed && waiting) messages.show({ kind: "note", text: modeChangeMessage(m, waiting) });
   }
 
   /** A preset becomes active for new files and applies to the selected

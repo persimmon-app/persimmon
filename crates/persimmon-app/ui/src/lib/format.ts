@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import type { FormatId, RowView } from "./types";
+import type { FormatId, QueueMode, RowView } from "./types";
 
 /** Sizes in decimal units, as Finder shows them (DD-33). */
 export function size(bytes: number): string {
@@ -30,6 +30,14 @@ export function target(row: RowView): string {
 /** The status bar's note when added files were already in the queue. */
 export function alreadyMessage(n: number): string {
   return `${plural(n, "file")} ${n === 1 ? "is" : "are"} already in the queue`;
+}
+
+const DONE: Record<QueueMode, string> = { convert: "converted", compress: "compressed", extract: "extracted", combine: "combined" };
+
+/** The note when the mode changes with rows still to run (spec D3). */
+export function modeChangeMessage(mode: QueueMode, n: number): string {
+  const here = n === 1 ? "The file already here keeps its job." : `The ${n} files already here keep their job.`;
+  return `New files will be ${DONE[mode]}. ${here}`;
 }
 
 /** The confirmation after a preset fits every row it was applied to. */
