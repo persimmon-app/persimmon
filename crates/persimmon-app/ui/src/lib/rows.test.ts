@@ -29,4 +29,9 @@ describe("rows", () => {
     expect(rowToCancel([r(1, 1, "running")], null)?.id).toBe(1);
     expect(rowToCancel([r(1, 1, "done")], 1)).toBeUndefined();
   });
+  it("⌘. reaches receiving rows", () => {
+    expect(rowToCancel([r(1, 1, "done"), r(2, 1, "receiving"), r(3, 1, "receiving")], null)?.id).toBe(2);
+    expect(rowToCancel([r(1, 1, "receiving"), r(2, 1, "receiving")], 2)?.id).toBe(2);
+    expect(rowToCancel([r(1, 1, "receiving"), r(2, 1, "running")], null)?.id).toBe(2);
+  });
 });

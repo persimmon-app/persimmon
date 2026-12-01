@@ -7,7 +7,7 @@ import type { RowView } from "../lib/types";
 
 const base = {
   id: 1, path: "/x/a.png", inputs: ["/x/a.png"], name: "a.png", from: "png", to: "jpeg",
-  op: "convert", size: 1_400_000_000, output: "/x/a.jpg", note: null, rev: 1,
+  op: "convert", size: 1_400_000_000, output: "/x/a.jpg", note: null, rev: 1, held: false, quality: null,
 };
 
 function row(state: object): RowView {
@@ -15,7 +15,7 @@ function row(state: object): RowView {
 }
 
 function show(r: RowView) {
-  const handlers = { onCancel: vi.fn(), onRetry: vi.fn(), onReveal: vi.fn(), onSelect: vi.fn(), onFix: vi.fn() };
+  const handlers = { onCancel: vi.fn(), onRetry: vi.fn(), onReveal: vi.fn(), onSelect: vi.fn(), onFix: vi.fn(), onRemove: vi.fn() };
   const { container, unmount } = render(QueueRow, { row: r, selected: false, ...handlers });
   return { container, unmount, ...handlers };
 }
@@ -221,5 +221,62 @@ describe("QueueRow", () => {
       expect(screen.queryByText("Retry")).toBeNull();
       unmount();
     }
+  });
+  it("a receiving row never runs under its button", () => {
+    const { container } = show(row({ state: "receiving", slow: false, photos: true, armed: false, name: "IMG_4821.HEIC", inputs: [], path: "", size: 0, from: null, to: "jpeg" }));
+    const status = source.slice(source.indexOf("  .status {"), source.indexOf("}", source.indexOf("  .status {")));
+    expect(status).toContain("min-width: 0");
+    expect(status).toContain("text-overflow: ellipsis");
+    const chips = container.querySelectorAll(".chip.format");
+    expect(chips[0].textContent).toBe("HEIC");
+    expect(container.querySelector(".row")!.classList.contains("receiving")).toBe(true);
+    expect(container.querySelector(".sizes")!.textContent).toBe("");
+  });
+
+  it("an iCloud row that will run says so", () => {
+    const r = { state: "receiving", slow: true, photos: true, name: "IMG_0233.HEIC", inputs: [], path: "", size: 0, from: null, to: "jpeg" };
+    const { unmount } = show(row({ ...r, armed: true }));
+    expect(screen.getByText("This one is only in iCloud; it converts when it arrives.")).toBeTruthy();
+    unmount();
+    show(row({ ...r, armed: false }));
+    expect(screen.queryByText("This one is only in iCloud; it converts when it arrives.")).toBeNull();
+  });
+
+  it("glyphs carry each state", () => {
+    const glyph = (c: Element) => c.querySelector(".status svg")?.getAttribute("data-icon");
+    const cases: [object, string, string][] = [
+      [{ state: "receiving", slow: false, photos: true, armed: false, inputs: [] }, "receiving", "Receiving"],
+      [{ state: "receiving", slow: true, photos: true, armed: false, inputs: [] }, "cloud", "Downloading"],
+      [{ state: "queued", held: true }, "flag", "Needs a format"],
+      [{ state: "failed", inputs: [], error: { code: "X", file: null, reason: "The disk is full", fix: "Free some space, then drag it in again." } }, "error", "Failed"],
+      [{ state: "cancelled", inputs: [] }, "stop", "Cancelled"],
+    ];
+    for (const [state, icon, word] of cases) {
+      const { container, unmount } = show(row(state));
+      expect(glyph(container), icon).toBe(icon);
+      expect(container.querySelector(".status")!.textContent, icon).toContain(word);
+      unmount();
+    }
+    const held = source.slice(source.indexOf("  .status.held {"), source.indexOf("}", source.indexOf("  .status.held {")));
+    expect(held).toContain("var(--accent-text)");
+  });
+
+  it("a dead receive offers Remove", async () => {
+    for (const state of [{ state: "cancelled" }, { state: "failed", error: { code: "X", file: null, reason: "The disk is full", fix: "Free some space, then drag it in again." } }]) {
+      const onRemove = vi.fn();
+      const { unmount } = render(QueueRow, { row: row({ ...state, name: "IMG.HEIC", inputs: [], path: "" }), selected: false, onCancel: vi.fn(), onRetry: vi.fn(), onReveal: vi.fn(), onSelect: vi.fn(), onRemove });
+      expect(screen.queryByText("Retry")).toBeNull();
+      await fireEvent.click(screen.getByRole("button", { name: "Remove IMG.HEIC" }));
+      expect(onRemove).toHaveBeenCalledWith(1);
+      unmount();
+    }
+  });
+
+  it("the row's label carries its note", () => {
+    const { unmount } = show(row({ state: "queued", held: true, name: "song.mp3", note: "song.mp3 can’t become JPEG — pick a format, then Start." }));
+    expect(screen.getByRole("row", { name: "song.mp3, needs a format: song.mp3 can’t become JPEG — pick a format, then Start." })).toBeTruthy();
+    unmount();
+    show(row({ state: "done", outputSize: 3, note: "Saved to ~/x — the original is in Photos" }));
+    expect(screen.getByRole("row", { name: "a.png, done: Saved to ~/x — the original is in Photos" })).toBeTruthy();
   });
 });

@@ -326,12 +326,12 @@
             <CombineRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)}
               onSelect={(id, e) => select(id, e.shiftKey ? "range" : e.metaKey ? "toggle" : "replace")}
               onCancel={(id) => ipc.cancelRow(id)} onRetry={(id) => ipc.retryRow(id)} onReveal={(id) => reveal(ipc.revealRow(id))}
-              onFix={fix} onReorder={reorder} onRemoveInput={removeInput} />
+              onFix={fix} onRemove={(id) => remove([id])} onReorder={reorder} onRemoveInput={removeInput} />
           {:else}
             <QueueRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)}
               onSelect={(id, e) => select(id, e.shiftKey ? "range" : e.metaKey ? "toggle" : "replace")}
               onCancel={(id) => ipc.cancelRow(id)} onRetry={(id) => ipc.retryRow(id)} onReveal={(id) => reveal(ipc.revealRow(id))}
-              onFix={fix} />
+              onFix={fix} onRemove={(id) => remove([id])} />
           {/if}
         {/each}
       </div>

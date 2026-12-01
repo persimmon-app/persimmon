@@ -55,4 +55,16 @@ describe("StatusBar", () => {
       r.unmount();
     }
   });
+  it("receiving and held rows are counted", () => {
+    render(StatusBar, {
+      rows: [
+        r(1, { state: "queued", held: false }), r(2, { state: "queued", held: true }),
+        r(3, { state: "receiving", slow: false, photos: true, armed: false }), r(4, { state: "receiving", slow: true, photos: true, armed: false }),
+        r(5, { state: "receiving", slow: false, photos: false, armed: false }),
+        r(6, { state: "failed", error: { code: "X", file: null, reason: "r", fix: null } }),
+      ],
+      message: null, output: "x", onOutput: () => {}, onDismiss: () => {},
+    });
+    expect(document.querySelector(".counts")!.textContent).toBe("1 queued · 3 receiving · 1 needs a format · 1 failed");
+  });
 });

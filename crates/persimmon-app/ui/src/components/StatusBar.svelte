@@ -16,11 +16,15 @@
   const glyph: Record<MessageKind, IconName> = { confirmation: "done", note: "info", warning: "warning" };
   const change = () => ms("--duration-change");
   const count = (s: string) => rows.filter((r) => r.state === s).length;
+  const held = $derived(rows.filter((r) => r.state === "queued" && r.held).length);
+  /** Rows still coming and rows waiting for a format count too (UI-33, UI-45). */
   const parts = $derived(
     [
       { n: count("done") + count("notSmaller"), word: "done", cls: "" },
       { n: count("running"), word: "running", cls: "running" },
-      { n: count("queued"), word: "queued", cls: "" },
+      { n: count("queued") - held, word: "queued", cls: "" },
+      { n: count("receiving"), word: "receiving", cls: "" },
+      { n: held, word: "needs a format", cls: "" },
       { n: count("failed"), word: "failed", cls: "failed" },
     ].filter((p) => p.n > 0),
   );

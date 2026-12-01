@@ -4,7 +4,7 @@
      settings are the canvas's own; history and combine are drawn on its grid. -->
 <script lang="ts">
   export type IconName = "done" | "error" | "stop" | "queued" | "arrow" | "add" | "close" | "folder" | "retry"
-    | "convert" | "compress" | "extract" | "watch" | "combine" | "history" | "settings" | "info" | "warning";
+    | "convert" | "compress" | "extract" | "watch" | "combine" | "history" | "settings" | "info" | "warning" | "receiving" | "cloud" | "flag";
   let { name, size = 16 }: { name: IconName; size?: number } = $props();
 </script>
 
@@ -27,6 +27,9 @@
   {:else if name === "history"}<path d="M3.6 10a6.4 6.4 0 1 0 1.9-4.5M3.5 3.5v3h3" /><path d="M10 7v3.2l2.2 1.4" />
   {:else if name === "settings"}<circle cx="10" cy="10" r="2.6" /><path d="M10 2.6v2M10 15.4v2M17.4 10h-2M4.6 10h-2M15.2 4.8l-1.4 1.4M6.2 13.8l-1.4 1.4M15.2 15.2l-1.4-1.4M6.2 6.2L4.8 4.8" />
   {:else if name === "info"}<circle cx="10" cy="10" r="7" /><path d="M10 9v4.5M10 6.5v.01" />
+  {:else if name === "receiving"}<path d="M10 3a7 7 0 1 1-7 7" /><path d="M10 7v3.5" />
+  {:else if name === "cloud"}<path d="M6 15.5h8.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 5.3 9.6 3 3 0 0 0 6 15.5z" />
+  {:else if name === "flag"}<path d="M5 17V3.5M5 4h9l-2 3.5 2 3.5H5" />
   {:else if name === "warning"}<path d="M10 3.5l7 12.5H3z" /><path d="M10 8.5v3.5M10 14v.01" />
   {/if}
 </svg>

@@ -7,7 +7,7 @@ import type { BatchView, EnginesView, FixAction, NotificationsState, PresetView,
 import { NOW, batch, presets, view } from "../test/fixtures";
 
 export type ScenarioName =
-  | "default" | "receiving" | "receiving-only" | "first-run" | "upgrade-tip" | "many-errors" | "watch" | "history-phase3"
+  | "default" | "receiving" | "receiving-states" | "receiving-only" | "first-run" | "upgrade-tip" | "many-errors" | "watch" | "history-phase3"
   | "finder-on" | "finder-off" | "engines-none" | "engines-hw" | "ffmpeg-missing";
 
 export interface Scenario {
@@ -62,6 +62,17 @@ const RECEIVING_ROWS = (): RowView[] => [
   base("IMG_0902.HEIC", { inputs: [], path: "", to: "jpeg", state: "cancelled" }),
   base("song.mp3", { inputs: ["/Users/me/Library/Caches/Persimmon/promised/1-1/song.mp3"], path: "/Users/me/Library/Caches/Persimmon/promised/1-1/song.mp3", from: "mp3", to: "wav", held: true, note: "song.mp3 can’t become JPEG — pick a format, then Start." }),
   base("IMG_4790.HEIC", { from: "heic", to: "jpeg", output: "/Users/me/Downloads/Persimmon/IMG_4790.jpg", note: "Saved to ~/Downloads/Persimmon — the original is in Photos", state: "done", outputSize: 1_100_000 } as Partial<RowView>),
+];
+
+/** The Receiving rows artboard, row for row (UI-32, 33, 45, 46). */
+const RECEIVING_STATES = (): RowView[] => [
+  receivingRow("IMG_4821.HEIC", false, true),
+  { ...receivingRow("IMG_0233.HEIC", true, true), armed: true } as RowView,
+  receivingRow("Invoice.pdf", false, false),
+  base("IMG_4821.HEIC", { inputs: ["/Users/me/Library/Caches/Persimmon/promised/1-1/IMG_4821.HEIC"], from: "heic", to: "jpeg", size: 2_400_000, note: "Arrived — it converts with the rest." }),
+  base("song.mp3", { inputs: ["/Users/me/Library/Caches/Persimmon/promised/1-2/song.mp3"], from: "mp3", to: "wav", size: 4_100_000, held: true, note: "song.mp3 can’t become JPEG — pick a format, then Start." }),
+  base("IMG_0901.HEIC", { inputs: [], path: "", to: "jpeg", size: 0, state: "failed", error: { code: "OUTPUT_NOT_WRITABLE", file: null, reason: "The disk is full", fix: "Free some space, then drag it in again." } } as Partial<RowView>),
+  base("IMG_0902.HEIC", { inputs: [], path: "", to: "jpeg", size: 0, state: "cancelled" }),
 ];
 
 const CODES = ["INTERNAL", "USAGE", "UNSUPPORTED_INPUT", "BACKEND_MISSING", "CORRUPT_INPUT", "OUTPUT_NOT_WRITABLE", "INPUT_NOT_FOUND", "UNSUPPORTED_CONVERSION", "OUTPUT_EXISTS", "CANCELLED"] as const;
@@ -119,7 +130,7 @@ const WHEELS: Record<string, WheelShow> = {
   mail: { formats: ["jpeg", "png", "webp", "heic", "tiff", "avif"], labels: ["JPEG", "PNG", "WebP", "HEIC", "TIFF", "AVIF"], hub: "1 FILE" },
 };
 
-const NAMES: ScenarioName[] = ["default", "receiving", "receiving-only", "first-run", "upgrade-tip", "many-errors", "watch", "history-phase3", "finder-on", "finder-off", "engines-none", "engines-hw", "ffmpeg-missing"];
+const NAMES: ScenarioName[] = ["default", "receiving", "receiving-states", "receiving-only", "first-run", "upgrade-tip", "many-errors", "watch", "history-phase3", "finder-on", "finder-off", "engines-none", "engines-hw", "ffmpeg-missing"];
 
 /** The scenario a page's `location.search` names; anything unknown is the default. */
 export function scenario(search: string): Scenario {
@@ -134,6 +145,7 @@ export function scenario(search: string): Scenario {
   };
   switch (name) {
     case "receiving": s.rows = RECEIVING_ROWS(); break;
+    case "receiving-states": s.rows = RECEIVING_STATES(); break;
     case "receiving-only": s.rows = RECEIVING_ROWS().filter((r) => r.state === "receiving"); break;
     case "first-run": s.rows = []; s.settings = { ...SETTINGS, newInstall: true, firstRunSeen: false, wheelTipSeen: false }; break;
     case "upgrade-tip": s.rows = []; s.settings = { ...SETTINGS, newInstall: false, wheelTipSeen: false, wheel: false }; break;

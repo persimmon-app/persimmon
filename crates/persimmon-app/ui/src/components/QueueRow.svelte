@@ -9,7 +9,7 @@
   import type { FixAction, RowId, RowView } from "../lib/types";
 
   let {
-    row, selected, active = false, focused = false, onCancel, onRetry, onReveal, onSelect, onFix = () => {}, lead, after,
+    row, selected, active = false, focused = false, onCancel, onRetry, onReveal, onSelect, onFix = () => {}, onRemove = () => {}, lead, after,
   }: {
     row: RowView; selected: boolean;
     /** The grid's active row: only its controls are in the tab order. */
@@ -20,6 +20,8 @@
     onReveal: (id: RowId) => void; onSelect: (id: RowId, e: MouseEvent) => void;
     /** A failure's fix, done (UI-12). */
     onFix?: (id: RowId, action: FixAction) => void;
+    /** A file that never came, or was cancelled before it did: take it away. */
+    onRemove?: (id: RowId) => void;
     /** Before the row's line, and below it: the Combine row's disclosure
      * and its inputs, inside the row's one grid cell. */
     lead?: Snippet; after?: Snippet;
@@ -44,17 +46,28 @@
     if (row.photos) return row.slow ? "Downloading from iCloud…" : "Getting the original from Photos…";
     return row.slow ? "Still receiving the file…" : "Receiving the file…";
   });
-  /** What VoiceOver reads for the row: its state and why (DD-17). */
+  /** Waiting for a format to be picked (UI-45). */
+  const held = $derived(row.state === "queued" && row.held);
+  /** A file that never came: nothing to retry, only to remove (UI-46). */
+  const dead = $derived((row.state === "failed" || row.state === "cancelled") && row.op !== "merge" && row.inputs.length === 0);
+  /** An iCloud original that runs as it arrives says so (the Receiving rows artboard). */
+  const icloud = $derived(row.state === "receiving" && row.photos && row.slow && row.armed);
+  /** The promised name's extension, before the file is here. */
+  const promised = $derived(row.name.includes(".") ? (row.name.split(".").pop() ?? "").toUpperCase() : "");
+  /** What VoiceOver reads for the row: its state, and why or its note (DD-17). */
   const label = $derived.by(() => {
+    const note = row.note ? `: ${row.note.replace(/\n/g, " ")}` : "";
     switch (row.state) {
-      case "running": return `${row.name}, running, ${percent === null ? "working" : `${percent}%`}`;
+      case "running": return `${row.name}, running, ${percent === null ? "working" : `${percent}%`}${note}`;
       case "failed": return `${row.name}, failed: ${culprit}${row.error.reason}.${row.error.fix ? ` ${row.error.fix}` : ""}`;
-      case "notSmaller": return `${row.name}, already small`;
+      case "notSmaller": return `${row.name}, already small${note}`;
       case "receiving": return `${row.name}, ${waiting}`;
-      default: return `${row.name}, ${row.state}`;
+      case "queued": return held ? `${row.name}, needs a format${note}` : `${row.name}, queued${note}`;
+      default: return `${row.name}, ${row.state}${note}`;
     }
   });
   const sizes = $derived(
+    row.state === "receiving" ? "" :
     row.state === "done" && row.outputSize !== null ? `${size(row.size)} → ${size(row.outputSize)}` : size(row.size),
   );
 </script>
@@ -75,13 +88,14 @@
 >
   <Chip kind="format">
     {#if row.op === "merge"}<span aria-hidden="true">×{row.inputs.length}</span><span class="vh">{row.inputs.length} files</span>
+    {:else if row.state === "receiving"}{promised}
     {:else}{badge(row.from)}{/if}
   </Chip>
   <span class="arrow"><Icon name="arrow" size={14} /></span>
-  <Chip kind="format" running={row.state === "running"}>
+  <span class="to"><Chip kind="format" running={row.state === "running"}>
     {#if row.op === "extract"}<Icon name="folder" size={13} /><span class="vh">into a folder</span>
     {:else}{target(row)}{/if}
-  </Chip>
+  </Chip></span>
   <div class="file">
     <span class="name">{row.name}</span>
     {#if row.state === "running"}
@@ -94,6 +108,8 @@
       {/if}
     {/if}
     {#if row.note}{#each row.note.split("\n") as line, i (i)}<span class="note">{line}</span>{/each}{/if}
+    {#if row.state === "receiving"}<span class="note">{waiting}</span>{/if}
+    {#if icloud}<span class="note">This one is only in iCloud; it converts when it arrives.</span>{/if}
     {#if row.state === "failed"}
       <span class="why">{culprit}{whyLine(row.error)}
         {#if row.error.action}
@@ -104,13 +120,14 @@
     {/if}
   </div>
   <span class="sizes">{sizes}</span>
-  <span class="status">
-    {#if row.state === "queued"}<Icon name="queued" /> Queued
+  <span class="status" class:held>
+    {#if held}<Icon name="flag" /> <span class="word">Needs a format</span>
+    {:else if row.state === "queued"}<Icon name="queued" /> Queued
     {:else if row.state === "running"}{#if percent !== null}<span class="pct">{percent}%</span>{:else}<span class="pct">Working</span>{/if}
     {:else if row.state === "done"}<Icon name="done" /> Done
     {:else if row.state === "notSmaller"}<Icon name="done" /> Already small
     {:else if row.state === "failed"}<Icon name="error" /> Failed
-    {:else if row.state === "receiving"}<span class="waiting">{waiting}</span>
+    {:else if row.state === "receiving"}<Icon name={row.photos && row.slow ? "cloud" : "receiving"} /> <span class="word">{row.photos && row.slow ? "Downloading" : "Receiving"}</span>
     {:else}<Icon name="stop" /> Cancelled{/if}
   </span>
   <span class="action">
@@ -118,6 +135,8 @@
       <button class="icon" tabindex={tab} aria-label="Cancel {row.name}" title="Cancel (⌘.)" onclick={(e) => { e.stopPropagation(); onCancel(row.id); }}><Icon name="close" size={14} /></button>
     {:else if row.state === "done"}
       <Button variant="text" size="small" class={quiet} tabindex={tab} ariaLabel="Reveal {outputName} in Finder" title="Reveal in Finder (⇧⌘R)" onclick={(e) => { e.stopPropagation(); onReveal(row.id); }}>Reveal</Button>
+    {:else if dead}
+      <Button variant="text" size="small" tabindex={tab} ariaLabel="Remove {row.name}" title="Remove (⌫)" onclick={(e) => { e.stopPropagation(); onRemove(row.id); }}>Remove</Button>
     {:else if (row.state === "failed" || row.state === "cancelled") && row.inputs.length > 0}
       <Button variant="text" size="small" class={row.state === "cancelled" ? quiet : ""} tabindex={tab} ariaLabel="Retry {row.name}" title="Retry (⌘R)" onclick={(e) => { e.stopPropagation(); onRetry(row.id); }}>Retry</Button>
     {/if}
@@ -134,7 +153,7 @@
   .after { grid-column: 1 / -1; }
   .row {
     display: grid;
-    grid-template-columns: 46px auto 46px 1fr auto 104px 72px;
+    grid-template-columns: 46px auto 46px 1fr auto minmax(104px, max-content) 72px;
     align-items: center;
     gap: var(--space-3);
     padding: 13px 20px;
@@ -175,7 +194,14 @@
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
   @media (prefers-reduced-motion: reduce) { .indeterminate .fill { animation: none; width: 100%; opacity: 0.4; } }
   .sizes { font-family: var(--font-data); font-size: var(--text-meta); white-space: nowrap; }
-  .status { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-meta); white-space: nowrap; }
+  /* A long word ("Getting the original from Photos…") never runs under the
+     row's button (UI-32): the status cell clips it with an ellipsis. */
+  .status { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-meta); white-space: nowrap; }
+  .status .word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .status.held { color: var(--accent-text); }
+  .to { display: flex; }
+  /* Until the file is here, nothing is known about where it goes. */
+  .row.receiving .arrow, .row.receiving .to { visibility: hidden; }
   .pct { font-family: var(--font-data); color: var(--accent-text); }
   .failed .status { color: var(--error-text); }
   .action { display: flex; justify-content: flex-end; }
@@ -190,6 +216,5 @@
   }
   button.icon { padding: 3px; display: flex; }
   button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-  .waiting { color: var(--muted); font-size: var(--text-meta); }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

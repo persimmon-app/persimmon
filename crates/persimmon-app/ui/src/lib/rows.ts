@@ -17,9 +17,11 @@ export function without(rows: RowView[], ids: RowId[]): RowView[] {
   return rows.filter((r) => !ids.includes(r.id));
 }
 
-/** The row ⌘. cancels: the active row if it's running, else the first
- * running row. */
+/** The row ⌘. cancels: the active row if it's running or still coming,
+ * else the first running row, else the first one still coming (UI-33). */
 export function rowToCancel(rows: RowView[], activeId: RowId | null): RowView | undefined {
-  const active = rows.find((r) => r.id === activeId && r.state === "running");
-  return active ?? rows.find((r) => r.state === "running");
+  const live = (r: RowView) => r.state === "running" || r.state === "receiving";
+  return rows.find((r) => r.id === activeId && live(r))
+    ?? rows.find((r) => r.state === "running")
+    ?? rows.find((r) => r.state === "receiving");
 }

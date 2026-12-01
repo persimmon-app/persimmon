@@ -4,7 +4,7 @@ import { render } from "@testing-library/svelte";
 import Icon from "./Icon.svelte";
 
 const NAMES = ["done", "error", "stop", "queued", "arrow", "add", "close", "folder", "retry", "compress",
-  "convert", "extract", "watch", "combine", "history", "settings", "info", "warning"] as const;
+  "convert", "extract", "watch", "combine", "history", "settings", "info", "warning", "receiving", "cloud", "flag"] as const;
 
 describe("Icon", () => {
   it("each icon draws its own glyph", () => {
