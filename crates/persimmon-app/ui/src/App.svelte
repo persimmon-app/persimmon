@@ -17,7 +17,8 @@
   import RuleEditor from "./components/RuleEditor.svelte";
   import { midnight } from "./lib/watch";
   import * as ipc from "./lib/ipc";
-  import { badge, noteMessage, plural } from "./lib/format";
+  import { appliedMessage, cantBecomeMessage, noteMessage, plural } from "./lib/format";
+  import { MessageSlot } from "./lib/messages.svelte";
   import { lastUndoable as newestUndoable, undoMessage } from "./lib/undo";
   import { clicked, moved } from "./lib/selection";
   import { queueOwnsKey } from "./lib/keys";
@@ -27,7 +28,8 @@
   let selected: RowId[] = $state([]);
   let anchor: RowId | null = $state(null);
   let targets: FormatId[] = $state([]);
-  let message: string | null = $state(null);
+  /** The status bar's one message (spec D4). */
+  const messages = new MessageSlot();
   let confirmQuit = $state(false);
   let quitRules = $state(0);
   let focusBatch: string | null = $state(null);
@@ -88,12 +90,13 @@
     settings = await ipc.usePreset(id);
     view = "queue";
     const ids = $state.snapshot(scope);
-    if (!ids.length) { message = null; return; }
+    if (!ids.length) return;
     const changed = await ipc.applyPreset(ids, id);
     changed.forEach(upsert);
     const misfits = changed.filter((r) => r.state === "failed").length;
     const name = presets.find((p) => p.id === id)?.name ?? "";
-    message = misfits ? `${plural(misfits, "file")} ${misfits === 1 ? "doesn't" : "don't"} fit ${name}` : null;
+    if (misfits) messages.show({ kind: "note", text: `${plural(misfits, "file")} ${misfits === 1 ? "doesn't" : "don't"} fit ${name}` });
+    else if (changed.length) messages.show({ kind: "confirmation", text: appliedMessage(name, changed.length) });
   }
 
   async function refreshWatch() {
@@ -139,13 +142,13 @@
 
   function showReport(r: UndoReport | null) {
     report = r;
-    if (r) message = undoMessage(r);
+    if (r) messages.show({ kind: r.skipped.length ? "note" : "confirmation", text: undoMessage(r) });
   }
 
   /** Reveal in Finder, or say why it can't. */
   async function reveal(next: Promise<string | null>) {
     const why = await next;
-    if (why) message = why;
+    if (why) messages.show({ kind: "note", text: why });
   }
 
   function reorder(id: RowId, from: number, to: number) {
@@ -168,7 +171,7 @@
   async function pickTarget(to: FormatId) {
     const result = await ipc.setTarget($state.snapshot(scope), to);
     result.changed.forEach(upsert);
-    message = result.skipped ? `${plural(result.skipped, "file")} can't become ${badge(to)}` : null;
+    if (result.skipped) messages.show({ kind: "note", text: cantBecomeMessage(result.skipped, to) });
   }
 
   async function remove(ids: RowId[]) {
@@ -226,7 +229,7 @@
       ipc.onHistory(() => refreshHistory()),
       ipc.onHistoryCleared(() => refreshHistory()),
       ipc.onPresets((p) => (presets = p)),
-      ipc.onQueueNote((note) => (message = noteMessage(note))),
+      ipc.onQueueNote((note) => messages.show({ kind: "note", text: noteMessage(note) })),
       // ⌥⌘Z is the Edit menu's (Undo Last Batch), from any window.
       ipc.onUndoReport((r) => { showReport(r); refreshHistory(); }),
       ipc.onRow(upsert),
@@ -242,7 +245,9 @@
   });
 </script>
 
-<svelte:window onkeydown={onKey} />
+<!-- The next action in the window clears a confirmation or a note; capture,
+     so the action that shows a message runs after and keeps it. -->
+<svelte:window onkeydown={onKey} onkeydowncapture={() => messages.action()} onpointerdowncapture={() => messages.action()} />
 
 <div class="window">
   <Sidebar {mode} onMode={chooseMode} preset={settings?.preset ?? null} {presets} onPreset={choosePreset}
@@ -255,7 +260,7 @@
       <WatchView views={rules} {notifications} startAtLogin={settings?.startAtLogin ?? false} {loginError}
         onNew={newRule} onEdit={editRule}
         onToggle={async (id, on) => (rules = await ipc.toggleRule(id, on))}
-        onCopy={(id) => ipc.copyCommand(id).then((ok) => { message = ok ? "Command copied" : null; })}
+        onCopy={(id) => ipc.copyCommand(id).then((ok) => { if (ok) messages.show({ kind: "confirmation", text: "Command copied" }); })}
         onScan={(id) => ipc.scanRule(id)}
         onRemove={async (id) => (rules = await ipc.removeRule(id))}
         onStartAtLogin={startAtLogin} onOpenNotifications={() => ipc.openNotificationSettings()} />
@@ -301,7 +306,7 @@
         {/each}
       </div>
     {/if}
-    <StatusBar {rows} {message} output={settings?.outputLabel ?? "beside original"} onOutput={() => ipc.openSettings()}
+    <StatusBar {rows} message={messages.current} onDismiss={() => messages.dismiss()} output={settings?.outputLabel ?? "beside original"} onOutput={() => ipc.openSettings()}
       undoable={lastUndoable} onUndoLast={() => undo(null)} />
   </div>
 </div>

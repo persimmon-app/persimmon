@@ -695,8 +695,14 @@ fn note_already(app: &AppHandle, n: usize) {
 
 /// The status bar's note after an add: files already queued, and files a
 /// dropped folder left out, in one message.
+/// A note about an add, for the main window's status bar. While the window
+/// is hidden the work was started elsewhere (the panel, Services), which
+/// says so itself: the note is dropped, not kept for later (DD-77).
 fn emit_note(app: &AppHandle, note: Option<AddNote>) {
-    if let Some(note) = note {
+    let visible = app
+        .get_webview_window("main")
+        .is_some_and(|w| w.is_visible().unwrap_or(true));
+    if let Some(note) = note.filter(|_| visible) {
         let _ = app.emit_to("main", "queue-note", note);
     }
 }

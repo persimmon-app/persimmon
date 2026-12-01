@@ -29,7 +29,17 @@ export function target(row: RowView): string {
 
 /** The status bar's note when added files were already in the queue. */
 export function alreadyMessage(n: number): string {
-  return `${plural(n, "file")} already in the queue`;
+  return `${plural(n, "file")} ${n === 1 ? "is" : "are"} already in the queue`;
+}
+
+/** The confirmation after a preset fits every row it was applied to. */
+export function appliedMessage(name: string, n: number): string {
+  return `${name} applied to ${plural(n, "file")}`;
+}
+
+/** The note when a picked format skips rows that can't become it. */
+export function cantBecomeMessage(n: number, to: FormatId): string {
+  return `${plural(n, "file")} can’t become ${badge(to)} — ${n === 1 ? "it keeps its format" : "they keep their format"}`;
 }
 
 /** Why files inside a dropped folder were left out. */

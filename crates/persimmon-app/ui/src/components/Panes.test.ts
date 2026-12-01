@@ -61,9 +61,9 @@ describe("the Settings panes", () => {
 
   it("the status bar offers to undo the last batch only while it can", async () => {
     const onUndoLast = vi.fn();
-    const { rerender } = render(StatusBar, { rows: [], message: null, output: "beside original", onOutput: () => {}, undoable: false, onUndoLast });
+    const { rerender } = render(StatusBar, { rows: [], message: null, output: "beside original", onOutput: () => {}, onDismiss: () => {}, undoable: false, onUndoLast });
     expect(screen.queryByRole("button", { name: /Undo last batch/ })).toBeNull();
-    await rerender({ rows: [], message: null, output: "beside original", onOutput: () => {}, undoable: true, onUndoLast });
+    await rerender({ rows: [], message: null, output: "beside original", onOutput: () => {}, onDismiss: () => {}, undoable: true, onUndoLast });
     await fireEvent.click(screen.getByRole("button", { name: /Undo last batch/ }));
     expect(onUndoLast).toHaveBeenCalled();
   });

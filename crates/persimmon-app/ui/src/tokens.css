@@ -69,6 +69,8 @@
   /* Motion (the Motion artboard): 0ms under Reduce Motion, below. */
   --duration-fast: 120ms;
   --duration-base: 200ms;
+  /* A row's change, a new row, the status message, the panel's flash (Motion artboard). */
+  --duration-change: 150ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -116,6 +118,7 @@
   :root {
     --duration-fast: 0ms;
     --duration-base: 0ms;
+    --duration-change: 0ms;
   }
 }
 

@@ -60,5 +60,10 @@ describe("tokens", () => {
     const reduced = tokens(rootBlock(css.slice(at)));
     expect(reduced.get("duration-fast")).toBe("0ms");
     expect(reduced.get("duration-base")).toBe("0ms");
+    expect(reduced.get("duration-change")).toBe("0ms");
+  });
+
+  it("the change duration is 150ms", () => {
+    expect(dark.get("duration-change")).toBe("150ms");
   });
 });

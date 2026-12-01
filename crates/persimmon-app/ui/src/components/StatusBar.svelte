@@ -1,12 +1,20 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script lang="ts">
+  import { fade } from "svelte/transition";
   import Button from "./Button.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
+  import { ms } from "../lib/motion";
+  import type { Message, MessageKind } from "../lib/messages.svelte";
   import type { RowView } from "../lib/types";
 
-  let { rows, message, output, onOutput, undoable = false, onUndoLast = () => {} }: {
-    rows: RowView[]; message: string | null; output: string; onOutput: () => void;
+  let { rows, message, output, onOutput, onDismiss, undoable = false, onUndoLast = () => {} }: {
+    rows: RowView[]; message: Message | null; output: string; onOutput: () => void;
+    /** A warning's ×. */
+    onDismiss: () => void;
     undoable?: boolean; onUndoLast?: () => void;
   } = $props();
+  const glyph: Record<MessageKind, IconName> = { confirmation: "done", note: "info", warning: "warning" };
+  const change = () => ms("--duration-change");
   const count = (s: string) => rows.filter((r) => r.state === s).length;
   const parts = $derived(
     [
@@ -24,7 +32,16 @@
   {:else}
     {#each parts as p, i (p.word)}{#if i > 0}<span class="sep">{" · "}</span>{/if}<span class={p.cls}>{p.n} {p.word}</span>{/each}
   {/if}
-  {#if message}<span class="message">{message}</span>{/if}
+  {#if message}
+    {#key message}
+      <span class="message {message.kind}" transition:fade={{ duration: change() }}>
+        <Icon name={glyph[message.kind]} size={14} /><span class="text" title={message.text}>{message.text}</span>
+        {#if message.kind === "warning"}
+          <Button variant="text" size="small" ariaLabel="Dismiss" title="Dismiss" onclick={onDismiss}><Icon name="close" size={12} /></Button>
+        {/if}
+      </span>
+    {/key}
+  {/if}
   <span class="spacer"></span>
   {#if rows.length === 0}
     <span class="offline">
@@ -45,7 +62,10 @@
   .sep { margin: 0 calc(-1 * var(--space-2)); }
   .running { color: var(--accent-text); }
   .failed { color: var(--error-text); }
-  .message { color: var(--text); }
+  .status > span { white-space: nowrap; }
+  .message { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; color: var(--text); }
+  .message .text { overflow: hidden; text-overflow: ellipsis; }
+  .message.warning { color: var(--error-text); }
   .spacer { flex: 1; }
   .offline { display: inline-flex; align-items: center; gap: var(--space-1); }
   .path { font-family: var(--font-data); }

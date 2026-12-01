@@ -53,7 +53,7 @@ function commandsFor(s: Scenario): Record<string, (a: Record<string, unknown>) =
     // Presets.
     presets: () => s.presets,
     use_preset: (a) => ({ ...settings, preset: a.id }),
-    apply_preset: () => [],
+    apply_preset: (a) => rows().filter((r) => (a.ids as number[]).includes(r.id) && (r.state === "queued" || r.state === "failed")),
     save_preset: () => s.presets,
     delete_preset: () => s.presets,
     // History.
