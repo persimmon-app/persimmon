@@ -764,7 +764,7 @@ impl Queue {
                     .cloned()
                     .chain(self.fallback_note(id, output))
                     .collect();
-                (!notes.is_empty()).then(|| notes.join("; "))
+                (!notes.is_empty()).then(|| notes.join("\n"))
             }
             _ => None,
         };
@@ -2283,7 +2283,7 @@ mod tests {
     }
 
     #[test]
-    fn an_engine_note_joins_the_fallback_note() {
+    fn a_row_shows_each_note_on_its_own_line() {
         let d = Dir::new("noted-fallback");
         let src = d.put("a.png", &PNG_1X1);
         let fb = d.0.join("fb");
@@ -2309,7 +2309,7 @@ mod tests {
         assert_eq!(
             v.note.unwrap(),
             format!(
-                "used software; Saved to {} — the original's folder isn't writable",
+                "used software\nSaved to {} — the original's folder isn't writable",
                 tilde(&fb)
             )
         );

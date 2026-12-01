@@ -95,7 +95,7 @@ const DEFAULT_HISTORY = (): BatchView[] => [
 const PHASE3_HISTORY = (): BatchView[] => {
   const finder = batch({ id: "finder", source: "finder" });
   const wheel = batch({ id: "wheel", source: "wheel" });
-  wheel.items[0] = { ...wheel.items[0], note: "hardware encoder unavailable — used software" };
+  wheel.items[0] = { ...wheel.items[0], note: "Encoded in software — this Mac’s hardware encoder isn’t available." };
   const watch = batch({ id: "watch", source: "watch", rule: "a", folder: "/Users/me/Inbox", folderLabel: "~/Inbox" });
   const moved = { from: "/Users/me/Inbox/hero.png", to: "/Users/me/Inbox/done/hero.png", stamp: { size: 1, secs: 1, nanos: 0 } };
   watch.items[0] = { ...watch.items[0], moved, restored: false };

@@ -163,7 +163,11 @@ pub fn file_note(item: &Item) -> String {
     let input = item.inputs.first().map(|p| name(p)).unwrap_or_default();
     match (&item.outcome, &item.output) {
         (ItemOutcome::Done, Some(out)) => match &item.note {
-            Some(note) => format!("{input} → {} ({note})", name(out)),
+            Some(note) => format!(
+                "{input} → {}, {}",
+                name(out),
+                crate::wording::note_clause(note)
+            ),
             None => format!("{input} → {}", name(out)),
         },
         (ItemOutcome::Failed { error }, _) => format!("{input} failed: {}", error.reason),
@@ -180,11 +184,8 @@ mod tests {
     #[test]
     fn file_note_appends_the_note() {
         let mut i = item("clip.mov", Some("clip.mp4"));
-        i.note = Some("hardware encoder unavailable — used software".into());
-        assert_eq!(
-            file_note(&i),
-            "clip.mov → clip.mp4 (hardware encoder unavailable — used software)"
-        );
+        i.note = Some("Encoded in software — this Mac’s hardware encoder isn’t available.".into());
+        assert_eq!(file_note(&i), "clip.mov → clip.mp4, encoded in software");
         assert_eq!(file_note(&item("a.png", Some("a.webp"))), "a.png → a.webp");
     }
 

@@ -73,7 +73,7 @@
         <div class="bar indeterminate" role="progressbar" aria-label="Progress of {row.name}"><div class="fill"></div></div>
       {/if}
     {/if}
-    {#if row.note}<span class="note">{row.note}</span>{/if}
+    {#if row.note}{#each row.note.split("\n") as line, i (i)}<span class="note">{line}</span>{/each}{/if}
     {#if row.state === "failed"}
       <span class="why">{culprit}{row.error.reason}{#if row.error.fix}{" — "}{row.error.fix}{/if}</span>
     {/if}

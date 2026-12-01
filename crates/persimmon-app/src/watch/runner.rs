@@ -609,7 +609,7 @@ impl Shared {
                 match results.into_iter().next() {
                     Some(Ok(Outcome::Written(out))) => Some((ItemOutcome::Done, Some(out))),
                     Some(Ok(Outcome::WrittenNoted(out, n))) => {
-                        note = Some(n.text);
+                        note = Some(crate::wording::note_sentence(&n));
                         Some((ItemOutcome::Done, Some(out)))
                     }
                     Some(Ok(Outcome::NotSmaller)) => Some((ItemOutcome::NotSmaller, None)),
@@ -1116,14 +1116,13 @@ mod tests {
         wait("a batch", || r.batches().len() == 1);
         assert_eq!(
             r.batches()[0].items[0].note.as_deref(),
-            Some("hardware encoder unavailable — used software")
+            Some("Encoded in software — this Mac’s hardware encoder isn’t available.")
         );
         let posts = r.notes.posts.lock().unwrap().clone();
         assert!(
             posts
                 .iter()
-                .any(|p| p.1
-                    == "noted.png → noted.webp (hardware encoder unavailable — used software)"),
+                .any(|p| p.1 == "noted.png → noted.webp, encoded in software"),
             "{posts:?}"
         );
     }

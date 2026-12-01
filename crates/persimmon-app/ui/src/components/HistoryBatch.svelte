@@ -59,7 +59,7 @@
         <li>
           <span class="names">{base(item.inputs[0])}{#if item.output}{" → "}{base(item.output)}{/if}</span>
           {#if item.outcome === "done"}<span class="sizes">{size(item.size)} → {size(item.outputSize ?? 0)}</span>{/if}
-          {#if item.note}<span class="note">{item.note}</span>{/if}
+          {#if item.note}{#each item.note.split("\n") as line, n (n)}<span class="note">{line}</span>{/each}{/if}
           {#if item.outcome === "failed"}<span class="why">{item.error.reason}</span>{/if}
           {#if item.outcome === "cancelled"}<span class="state">Cancelled</span>{/if}
           {#if item.outcome === "failed" || item.outcome === "cancelled"}

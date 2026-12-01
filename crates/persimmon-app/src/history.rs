@@ -269,7 +269,13 @@ impl History {
         let mut dropped = false;
         for line in text.lines().filter(|l| !l.trim().is_empty()) {
             match serde_json::from_str::<Batch>(line) {
-                Ok(b) if b.finished >= cutoff => batches.push(b),
+                Ok(mut b) if b.finished >= cutoff => {
+                    // Notes kept in the CLI's words by 0.5 read as sentences.
+                    for item in &mut b.items {
+                        item.note = item.note.as_deref().map(crate::wording::legacy_note);
+                    }
+                    batches.push(b);
+                }
                 Ok(_) => dropped = true,
                 Err(_) => {
                     bad.push(line.to_string());
@@ -1048,6 +1054,22 @@ mod tests {
         h.append(watch_batch("watch", now(), vec![done(&i2, &o2)]))
             .unwrap();
         assert_eq!(h.newest_undoable().map(|b| b.id.as_str()), Some("mine"));
+    }
+
+    #[test]
+    fn notes_kept_in_the_clis_words_read_as_sentences() {
+        let d = Dir::new("legacy-note");
+        let path = d.0.join("history.jsonl");
+        let line = format!(
+            r#"{{"id":"a","started":{t},"finished":{t},"source":"window","preset":null,"mode":"convert","items":[{{"inputs":["/a.mov"],"output":"/a.mp4","outputSize":1,"outputMtime":null,"size":1,"outcome":"done","note":"hardware encoder unavailable — used software"}}]}}"#,
+            t = now()
+        );
+        std::fs::write(&path, format!("{line}\n")).unwrap();
+        let h = History::open(&path);
+        assert_eq!(
+            h.batches[0].items[0].note.as_deref(),
+            Some("Encoded in software — this Mac’s hardware encoder isn’t available.")
+        );
     }
 
     #[test]

@@ -60,6 +60,12 @@ describe("QueueRow", () => {
     expect(screen.getByText("Saved to ~/Downloads/Persimmon — the original's folder isn't writable")).toBeTruthy();
   });
 
+  it("several notes show as separate lines", () => {
+    const { container } = show(row({ state: "done", outputSize: 3, note: "Encoded in software — this Mac’s hardware encoder isn’t available.\nSaved to ~/Downloads/Persimmon — the original's folder isn't writable" }));
+    const lines = [...container.querySelectorAll(".note")].map((n) => n.textContent);
+    expect(lines).toEqual(["Encoded in software — this Mac’s hardware encoder isn’t available.", "Saved to ~/Downloads/Persimmon — the original's folder isn't writable"]);
+  });
+
   it("shows a row that was already small", () => {
     show(row({ state: "notSmaller" }));
     expect(screen.getByText("Already small")).toBeTruthy();

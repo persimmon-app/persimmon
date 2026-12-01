@@ -78,6 +78,50 @@ pub fn shown(e: &Error) -> Shown {
     }
 }
 
+/// The engine's software fallback, as the app says it (UI-49): the window,
+/// History and notifications use these; `prsm` keeps its own phrase.
+const UNAVAILABLE: &str = "Encoded in software — this Mac’s hardware encoder isn’t available.";
+const REFUSED: &str = "Encoded in software — the hardware encoder couldn’t encode this video.";
+
+/// An engine note in the app's words. The engine has one kind of note
+/// today; its text tells the two cases apart.
+pub fn note_sentence(note: &persimmon_core::error::Note) -> String {
+    match note.kind {
+        persimmon_core::error::NoteKind::UsedSoftware => {
+            if note.text.contains("couldn't encode") {
+                REFUSED.into()
+            } else {
+                UNAVAILABLE.into()
+            }
+        }
+    }
+}
+
+/// A note History kept in the CLI's words (0.5 and before), as a sentence;
+/// anything else as it is.
+pub fn legacy_note(text: &str) -> String {
+    match text {
+        "hardware encoder unavailable — used software" => UNAVAILABLE.into(),
+        "the hardware encoder couldn't encode this video — used software" => REFUSED.into(),
+        _ => text.into(),
+    }
+}
+
+/// A note shortened for a notification's line: "a.mov → a.mp4, encoded in
+/// software".
+pub fn note_clause(note: &str) -> String {
+    let sentence = legacy_note(note);
+    if sentence == UNAVAILABLE || sentence == REFUSED {
+        return "encoded in software".into();
+    }
+    let s = sentence.trim_end_matches('.');
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_lowercase().chain(c).collect(),
+        None => String::new(),
+    }
+}
+
 /// The few engine reasons that name a CLI flag or `prsm` itself.
 fn reason(r: &str) -> String {
     let rewrites = [
@@ -151,6 +195,49 @@ fn fix(f: &Fix) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn engine_notes_become_sentences() {
+        use persimmon_core::error::{Note, NoteKind};
+        let note = |text: &str| Note {
+            kind: NoteKind::UsedSoftware,
+            text: text.into(),
+        };
+        assert_eq!(
+            note_sentence(&note("hardware encoder unavailable — used software")),
+            "Encoded in software — this Mac’s hardware encoder isn’t available."
+        );
+        assert_eq!(
+            note_sentence(&note(
+                "the hardware encoder couldn't encode this video — used software"
+            )),
+            "Encoded in software — the hardware encoder couldn’t encode this video."
+        );
+    }
+
+    #[test]
+    fn old_history_notes_read_as_sentences() {
+        assert_eq!(
+            legacy_note("hardware encoder unavailable — used software"),
+            "Encoded in software — this Mac’s hardware encoder isn’t available."
+        );
+        assert_eq!(
+            legacy_note("the hardware encoder couldn't encode this video — used software"),
+            "Encoded in software — the hardware encoder couldn’t encode this video."
+        );
+        assert_eq!(legacy_note("Saved to ~/x"), "Saved to ~/x");
+    }
+
+    #[test]
+    fn a_notification_says_it_briefly() {
+        for sentence in [
+            "Encoded in software — this Mac’s hardware encoder isn’t available.",
+            "Encoded in software — the hardware encoder couldn’t encode this video.",
+            "hardware encoder unavailable — used software",
+        ] {
+            assert_eq!(note_clause(sentence), "encoded in software", "{sentence}");
+        }
+    }
 
     #[test]
     fn cli_words_are_whole_words() {

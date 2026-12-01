@@ -22,7 +22,7 @@ use persimmon_core::registry::Registry;
 
 use crate::history::{self, Batch, Item, ItemOutcome, Source};
 use crate::queue::{Queue, RowId, RowState, RowView};
-use crate::wording::shown;
+use crate::wording::{note_sentence, shown};
 
 /// Progress reaches the window at most this often per row.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
@@ -486,7 +486,7 @@ fn outcome_of(
     match results.into_iter().next() {
         Some(Ok(outcome @ (Outcome::Written(_) | Outcome::WrittenNoted(..)))) => {
             let (output, note) = match outcome {
-                Outcome::WrittenNoted(output, note) => (output, Some(note.text)),
+                Outcome::WrittenNoted(output, note) => (output, Some(note_sentence(&note))),
                 Outcome::Written(output) => (output, None),
                 Outcome::NotSmaller => unreachable!(),
             };
@@ -779,7 +779,9 @@ mod tests {
             RowState::Done {
                 output: "/nowhere/a.mp4".into(),
                 output_size: None,
-                note: Some("hardware encoder unavailable — used software".into()),
+                note: Some(
+                    "Encoded in software — this Mac’s hardware encoder isn’t available.".into()
+                ),
             }
         );
     }

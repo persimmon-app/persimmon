@@ -60,6 +60,15 @@ describe("HistoryBatch", () => {
     expect(document.querySelectorAll(".note").length).toBe(1);
   });
 
+  it("an item's notes are one per line", async () => {
+    const b = batch({ id: "lines" });
+    b.items[0] = { ...b.items[0], note: "Encoded in software — this Mac’s hardware encoder isn’t available.\nSaved to ~/Downloads/Persimmon — the original is in Photos" };
+    render(HistoryBatch, { batch: b, onReveal: vi.fn(), onUndo: vi.fn(), open: true });
+    expect([...document.querySelectorAll(".note")].map((n) => n.textContent)).toEqual([
+      "Encoded in software — this Mac’s hardware encoder isn’t available.", "Saved to ~/Downloads/Persimmon — the original is in Photos",
+    ]);
+  });
+
   it("opens by itself when asked to", () => {
     render(HistoryBatch, { batch: batch({ id: "a" }), onReveal: vi.fn(), onUndo: vi.fn(), open: true });
     expect(screen.getByText("hero.png → hero.webp")).toBeTruthy();
