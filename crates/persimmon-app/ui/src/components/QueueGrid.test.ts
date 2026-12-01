@@ -132,4 +132,13 @@ describe("the queue grid", () => {
       h.rows = saved;
     }
   });
+
+  it("a row that arrives later fades in; the opening rows don't", async () => {
+    await grid();
+    expect(document.querySelectorAll(".row.appear")).toHaveLength(0);
+    h.handlers.row({ ...(h.rows[0] as object), id: 9, name: "late.png", rev: 1 });
+    await tick();
+    const late = document.getElementById("row-9")!.querySelector(".row")!;
+    expect(late.classList.contains("appear")).toBe(true);
+  });
 });

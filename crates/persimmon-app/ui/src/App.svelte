@@ -77,6 +77,10 @@
   const arrived = $derived(rows.filter((r) => r.state !== "receiving"));
   const total = $derived(arrived.length ? `${plural(arrived.length, "file")} · ${size(arrived.reduce((n, r) => n + r.size, 0))}` : null);
 
+  /** The rows there when the window opened: they don't fade in (UI-24). */
+  let opening: Set<RowId> | null = $state(null);
+  const fresh = (id: RowId) => opening !== null && !opening.has(id);
+
   function upsert(row: RowView) {
     rows = merge(rows, row);
   }
@@ -273,7 +277,7 @@
   }
 
   onMount(() => {
-    ipc.queueRows().then((r) => r.forEach(upsert));
+    ipc.queueRows().then((r) => { r.forEach(upsert); opening = new Set(rows.map((x) => x.id)); });
     ipc.getSettings().then((s) => {
       settings = s;
       intro = !s ? null : s.newInstall ? (s.firstRunSeen ? null : "first-run") : (!s.wheelTipSeen && !s.wheel ? "upgrade" : null);
@@ -355,12 +359,12 @@
         onkeydown={() => {}}>
         {#each visible as row (row.id)}
           {#if row.op === "merge"}
-            <CombineRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)}
+            <CombineRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)} appear={fresh(row.id)}
               onSelect={(id, e) => select(id, e.shiftKey ? "range" : e.metaKey ? "toggle" : "replace")}
               onCancel={(id) => ipc.cancelRow(id)} onRetry={(id) => ipc.retryRow(id)} onReveal={(id) => reveal(ipc.revealRow(id))}
               onFix={fix} onRemove={(id) => remove([id])} onReorder={reorder} onRemoveInput={removeInput} />
           {:else}
-            <QueueRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)}
+            <QueueRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)} appear={fresh(row.id)}
               onSelect={(id, e) => select(id, e.shiftKey ? "range" : e.metaKey ? "toggle" : "replace")}
               onCancel={(id) => ipc.cancelRow(id)} onRetry={(id) => ipc.retryRow(id)} onReveal={(id) => reveal(ipc.revealRow(id))}
               onFix={fix} onRemove={(id) => remove([id])} />

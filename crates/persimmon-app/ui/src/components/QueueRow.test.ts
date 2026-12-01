@@ -285,4 +285,25 @@ describe("QueueRow", () => {
     expect(narrow).toContain(".sizes { display: none; }");
     expect(narrow.slice(0, narrow.indexOf(".sizes"))).toContain("1fr minmax(104px, max-content) 64px");
   });
+
+  it("the bar's width follows the fraction smoothly", () => {
+    const fill = source.slice(source.indexOf("  .fill {"), source.indexOf("}", source.indexOf("  .fill {")));
+    expect(fill).toContain("transition: width var(--duration-base) linear");
+  });
+
+  it("a new row fades in, an old one doesn't", () => {
+    const { container, unmount } = render(QueueRow, { row: row({ state: "queued" }), selected: false, appear: true, onCancel: vi.fn(), onRetry: vi.fn(), onReveal: vi.fn(), onSelect: vi.fn() });
+    expect(container.querySelector(".row")!.classList.contains("appear")).toBe(true);
+    unmount();
+    const old = show(row({ state: "queued" }));
+    expect(old.container.querySelector(".row")!.classList.contains("appear")).toBe(false);
+    const appear = source.slice(source.indexOf("  .row.appear {"), source.indexOf("}", source.indexOf("  .row.appear {")));
+    expect(appear).toContain("animation: appear var(--duration-change) var(--ease-standard)");
+    expect(source).toContain("@keyframes appear { from { opacity: 0; } }");
+  });
+
+  it("a state change crossfades", () => {
+    const r = source.slice(source.indexOf("  .row {"), source.indexOf("}", source.indexOf("  .row {")));
+    expect(r).toContain("transition: color var(--duration-change) var(--ease-standard), background-color var(--duration-change) var(--ease-standard)");
+  });
 });

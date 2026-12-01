@@ -9,13 +9,15 @@
   import type { FixAction, RowId, RowView } from "../lib/types";
 
   let {
-    row, selected, active = false, focused = false, onCancel, onRetry, onReveal, onSelect, onFix = () => {}, onRemove = () => {}, lead, after,
+    row, selected, active = false, focused = false, appear = false, onCancel, onRetry, onReveal, onSelect, onFix = () => {}, onRemove = () => {}, lead, after,
   }: {
     row: RowView; selected: boolean;
     /** The grid's active row: only its controls are in the tab order. */
     active?: boolean;
     /** The active row while the grid has keyboard focus: it draws the ring (UI-04). */
     focused?: boolean;
+    /** Added after the window opened: it fades in (UI-24). */
+    appear?: boolean;
     onCancel: (id: RowId) => void; onRetry: (id: RowId) => void;
     onReveal: (id: RowId) => void; onSelect: (id: RowId, e: MouseEvent) => void;
     /** A failure's fix, done (UI-12). */
@@ -85,6 +87,7 @@
   class:running={row.state === "running"}
   class:selected
   class:focused
+  class:appear
 >
   <Chip kind="format">
     {#if row.op === "merge"}<span aria-hidden="true">×{row.inputs.length}</span><span class="vh">{row.inputs.length} files</span>
@@ -161,7 +164,14 @@
     color: var(--text);
     border-left: 2px solid transparent;
     cursor: default;
+    transition: color var(--duration-change) var(--ease-standard), background-color var(--duration-change) var(--ease-standard);
   }
+  /* A row added after the window opened fades in (the Motion artboard);
+     Reduce Motion makes the duration 0 ms. */
+  .row.appear {
+    animation: appear var(--duration-change) var(--ease-standard);
+  }
+  @keyframes appear { from { opacity: 0; } }
   .row.selected {
     box-shadow: inset 0 0 0 999px var(--selected-bg);
     border-left-color: var(--selected-edge);
@@ -189,7 +199,7 @@
   .row:hover .action :global(.quiet), .action:focus-within :global(.quiet) { opacity: 1; }
   .note { font-size: var(--text-meta); color: var(--muted); }
   .bar { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
-  .fill { height: 100%; background: var(--accent); }
+  .fill { height: 100%; background: var(--accent); transition: width var(--duration-base) linear; }
   .indeterminate .fill { width: 30%; animation: slide 1.2s ease-in-out infinite; }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
   @media (prefers-reduced-motion: reduce) { .indeterminate .fill { animation: none; width: 100%; opacity: 0.4; } }
