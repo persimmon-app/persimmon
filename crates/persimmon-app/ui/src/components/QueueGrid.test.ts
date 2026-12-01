@@ -19,6 +19,7 @@ const h = vi.hoisted(() => {
     ],
     handlers: {} as Record<string, (x: unknown) => void>,
     calls: [] as unknown[][],
+    settings: null as unknown,
   };
 });
 
@@ -26,7 +27,9 @@ vi.mock("../lib/ipc", () => {
   const listen = (name: string) => (f: (x: unknown) => void) => { h.handlers[name] = f; return Promise.resolve(() => {}); };
   const empty = () => Promise.resolve([]);
   return {
-    queueRows: () => Promise.resolve(h.rows), getSettings: () => Promise.resolve(null), presets: empty,
+    queueRows: () => Promise.resolve(h.rows), getSettings: () => Promise.resolve(h.settings), presets: empty,
+    removeRows: (ids: number[]) => Promise.resolve(ids),
+    dismissCard: () => Promise.resolve(h.settings), setWheel: () => Promise.resolve(h.settings),
     history: empty, onHistory: listen("history"), onHistoryCleared: listen("cleared"),
     onPresets: listen("presets"), onUndoReport: listen("undo"), onRow: listen("row"),
     onConfirmQuit: listen("quit"), onSettings: listen("settings"), onQueueNote: listen("note"),
@@ -140,5 +143,51 @@ describe("the queue grid", () => {
     await tick();
     const late = document.getElementById("row-9")!.querySelector(".row")!;
     expect(late.classList.contains("appear")).toBe(true);
+  });
+
+  it("the filter stays while it has text, and goes with the rows", async () => {
+    const many = Array.from({ length: 22 }, (_, i) => ({
+      id: 200 + i, rev: 1, path: `/x/g${i}`, inputs: [`/x/g${i}`], name: `g${i}.${i % 2 ? "png" : "wav"}`,
+      from: "png", to: "jpeg", op: "convert", size: 1, output: null, note: null, preset: null, quality: null, held: false, state: "queued",
+    }));
+    const saved = h.rows;
+    h.rows = many;
+    try {
+      const g = await grid();
+      const field = () => screen.queryByRole("searchbox", { name: "Filter queue" });
+      await fireEvent.input(field()!, { target: { value: "png" } });
+      await fireEvent.keyDown(g, { key: "a", metaKey: true });
+      await fireEvent.keyDown(g, { key: "Backspace" });
+      await tick(); await tick();
+      // 11 rows left, all hidden by "png": the field must stay to clear it.
+      expect(field()).not.toBeNull();
+      await fireEvent.input(field()!, { target: { value: "" } });
+      await tick();
+      expect(screen.getAllByRole("row")).toHaveLength(11);
+      expect(field()).toBeNull();
+    } finally {
+      h.rows = saved;
+    }
+  });
+
+  it("an answered card doesn't ask again when the queue empties", async () => {
+    const saved = h.rows;
+    h.rows = [];
+    h.settings = { output: { mode: "beside" }, fallback: "/x", mode: "convert", dropWindow: false, preset: null, outputLabel: "beside original",
+      fallbackLabel: "~/x", startAtLogin: false, wheel: false, wheelRecent: [], firstRunSeen: false, wheelTipSeen: false, newInstall: true };
+    try {
+      render(App);
+      await fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+      h.handlers.row({ ...(saved[0] as object), id: 300, name: "late.png", rev: 1 });
+      await tick();
+      await fireEvent.click(screen.getByRole("row"));
+      await fireEvent.keyDown(screen.getByRole("grid", { name: "Queue" }), { key: "Backspace" });
+      await tick(); await tick();
+      expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
+      expect(screen.queryByText("You don’t have to open this window")).toBeNull();
+    } finally {
+      h.rows = saved;
+      h.settings = null;
+    }
   });
 });

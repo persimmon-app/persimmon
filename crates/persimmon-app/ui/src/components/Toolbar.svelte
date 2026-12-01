@@ -34,7 +34,7 @@
         {#if empty}
           <option value="">No files</option>
         {:else}
-          <option value="" disabled>{control.current === null && targets.length > 0 ? "Mixed" : "—"}</option>
+          <option value="" disabled>{control.held ? "Pick a format…" : control.current === null && targets.length > 0 ? "Mixed" : "—"}</option>
           {#each targets as t (t)}<option value={t}>{badge(t)}</option>{/each}
         {/if}
       </select>
@@ -72,7 +72,8 @@
     background: var(--surface);
   }
   .control { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-meta); color: var(--muted); }
-  .where { font-size: var(--text-meta); color: var(--muted); white-space: nowrap; }
+  /* At 720 px Extract's line gives way before the button does. */
+  .where { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-meta); color: var(--muted); white-space: nowrap; }
   select {
     font-family: var(--font-data);
     font-size: var(--text-meta);

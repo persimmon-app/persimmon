@@ -7,7 +7,7 @@ import type { BatchView, EnginesView, FixAction, NotificationsState, PresetView,
 import { NOW, batch, presets, view } from "../test/fixtures";
 
 export type ScenarioName =
-  | "default" | "long-queue" | "receiving" | "receiving-states" | "receiving-only" | "first-run" | "upgrade-tip" | "many-errors" | "watch" | "history-phase3"
+  | "default" | "long-queue" | "archives" | "receiving" | "receiving-states" | "receiving-only" | "first-run" | "upgrade-tip" | "many-errors" | "watch" | "history-phase3"
   | "finder-on" | "finder-off" | "engines-none" | "engines-hw" | "ffmpeg-missing";
 
 export interface Scenario {
@@ -139,7 +139,7 @@ const WHEELS: Record<string, WheelShow> = {
   mail: { formats: ["jpeg", "png", "webp", "heic", "tiff", "avif"], labels: ["JPEG", "PNG", "WebP", "HEIC", "TIFF", "AVIF"], hub: "1 FILE" },
 };
 
-const NAMES: ScenarioName[] = ["default", "long-queue", "receiving", "receiving-states", "receiving-only", "first-run", "upgrade-tip", "many-errors", "watch", "history-phase3", "finder-on", "finder-off", "engines-none", "engines-hw", "ffmpeg-missing"];
+const NAMES: ScenarioName[] = ["default", "long-queue", "archives", "receiving", "receiving-states", "receiving-only", "first-run", "upgrade-tip", "many-errors", "watch", "history-phase3", "finder-on", "finder-off", "engines-none", "engines-hw", "ffmpeg-missing"];
 
 /** The scenario a page's `location.search` names; anything unknown is the default. */
 export function scenario(search: string): Scenario {
@@ -155,6 +155,7 @@ export function scenario(search: string): Scenario {
   switch (name) {
     case "receiving": s.rows = RECEIVING_ROWS(); break;
     case "long-queue": s.rows = LONG_ROWS(); break;
+    case "archives": s.rows = Array.from({ length: 12 }, (_, i) => base(`photos-${i + 1}.zip`, { from: "zip", to: null, op: "extract" })); s.settings = { ...SETTINGS, mode: "extract" }; break;
     case "receiving-states": s.rows = RECEIVING_STATES(); break;
     case "receiving-only": s.rows = RECEIVING_ROWS().filter((r) => r.state === "receiving"); break;
     case "first-run": s.rows = []; s.settings = { ...SETTINGS, newInstall: true, firstRunSeen: false, wheelTipSeen: false }; break;

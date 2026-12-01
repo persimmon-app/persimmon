@@ -12,22 +12,22 @@ const ids = (rows: RowView[]) => rows.map((r) => r.id);
 describe("toolbar", () => {
   it("each job shows its control", () => {
     const convert = [row({ to: "webp" }), row({ to: "webp" })];
-    expect(controlFor(convert, ids(convert), "convert")).toEqual({ kind: "output", current: "webp" });
+    expect(controlFor(convert, ids(convert), "convert")).toEqual({ kind: "output", current: "webp", held: false });
     const compress = [row({ op: "compress", quality: "high" }), row({ op: "compress", quality: "high" })];
     expect(controlFor(compress, ids(compress), "convert")).toEqual({ kind: "quality", current: "high" });
     const mixedQuality = [row({ op: "compress", quality: "high" }), row({ op: "compress", quality: "low" })];
     expect(controlFor(mixedQuality, ids(mixedQuality), "compress")).toEqual({ kind: "quality", current: null });
     const merge = [row({ op: "merge", to: "pdf", inputs: ["/a", "/b"] })];
-    expect(controlFor(merge, ids(merge), "combine")).toEqual({ kind: "into", current: "pdf" });
+    expect(controlFor(merge, ids(merge), "combine")).toEqual({ kind: "into", current: "pdf", held: false });
     const extract = [row({ op: "extract", to: null })];
     expect(controlFor(extract, ids(extract), "extract")).toEqual({ kind: "extract" });
   });
 
   it("an empty queue shows the mode's control", () => {
-    expect(controlFor([], [], "convert")).toEqual({ kind: "output", current: null });
+    expect(controlFor([], [], "convert")).toEqual({ kind: "output", current: null, held: false });
     expect(controlFor([], [], "compress")).toEqual({ kind: "quality", current: null });
     expect(controlFor([], [], "extract")).toEqual({ kind: "extract" });
-    expect(controlFor([], [], "combine")).toEqual({ kind: "into", current: null });
+    expect(controlFor([], [], "combine")).toEqual({ kind: "into", current: null, held: false });
   });
 
   it("a mixed selection shows no control and Start counts every runnable row", () => {
@@ -58,5 +58,9 @@ describe("toolbar", () => {
     expect(primary(coming, "convert")).toEqual({
       label: "Convert", enabled: true, title: "Start (⌘↩) — files still coming run as they arrive",
     });
+  });
+  it("a held row in scope asks for a format, whatever it shows", () => {
+    const rows = [row({ held: true, to: "jpeg" })];
+    expect(controlFor(rows, ids(rows), "convert")).toEqual({ kind: "output", current: null, held: true });
   });
 });

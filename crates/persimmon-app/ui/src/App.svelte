@@ -43,6 +43,10 @@
    * for someone who had Persimmon before it. Decided once, when the
    * settings first arrive, so its confirmation stays after an answer. */
   let intro: "first-run" | "upgrade" | null = $state(null);
+  /** Once answered, the card goes for good when files arrive: an emptied
+   * queue doesn't ask again. */
+  let answered = $state(false);
+  $effect(() => { if (answered && rows.length) intro = null; });
   const mode: QueueMode = $derived(settings?.mode ?? "convert");
   let picking = false;
   let presets: PresetView[] = $state([]);
@@ -63,6 +67,9 @@
   /** The filter past twenty rows (UI-21): what's shown is what's acted on. */
   let filter = $state("");
   const visible = $derived(shown(rows, filter));
+  // The field shows while it holds text, so a filter that hides every row
+  // can always be cleared; an empty queue clears it.
+  $effect(() => { if (rows.length === 0 && filter) filter = ""; });
   // A selected row the filter hides leaves the selection.
   $effect(() => {
     const ids = new Set(visible.map((r) => r.id));
@@ -339,8 +346,8 @@
         {#if intro}
           {@const card = intro === "first-run" ? "firstRun" : "wheelTip"}
           <IntroCard variant={intro}
-            onTurnOn={async () => { settings = await ipc.setWheel(true); settings = await ipc.dismissCard(card); }}
-            onNotNow={() => ipc.dismissCard(card).then((s) => (settings = s))} />
+            onTurnOn={async () => { answered = true; settings = await ipc.setWheel(true); settings = await ipc.dismissCard(card); }}
+            onNotNow={() => { answered = true; ipc.dismissCard(card).then((s) => (settings = s)); }} />
         {/if}
         <EmptyState {mode} onAdd={pick} onInstallHelp={() => ipc.openHelp("install")} />
       </div>
@@ -350,7 +357,7 @@
       <!-- A grid, not a listbox: rows hold buttons, which an option can't.
            It keeps focus and points at the active row, so VoiceOver reads
            each row the arrow keys reach. -->
-      <QueueBar {filter} showFilter={rows.length > FILTER_FROM} {canClear} {canCancel}
+      <QueueBar {filter} showFilter={rows.length > FILTER_FROM || filter !== ""} {canClear} {canCancel}
         onFilter={(t) => (filter = t)} onClear={clearFinished} onCancelAll={cancelAll} />
       <div class="queue" role="grid" aria-label="Queue" aria-multiselectable="true" tabindex="0" bind:this={grid}
         aria-activedescendant={anchor !== null && rows.some((r) => r.id === anchor) ? `row-${anchor}` : undefined}
@@ -358,7 +365,7 @@
         onfocusin={() => (gridFocus = true)} onfocusout={() => (gridFocus = false)}
         onkeydown={() => {}}>
         {#each visible as row (row.id)}
-          {#if row.op === "merge"}
+          {#if row.op === "merge" && row.inputs.length > 0}
             <CombineRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)} appear={fresh(row.id)}
               onSelect={(id, e) => select(id, e.shiftKey ? "range" : e.metaKey ? "toggle" : "replace")}
               onCancel={(id) => ipc.cancelRow(id)} onRetry={(id) => ipc.retryRow(id)} onReveal={(id) => reveal(ipc.revealRow(id))}

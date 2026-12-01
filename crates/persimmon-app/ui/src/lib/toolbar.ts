@@ -6,7 +6,8 @@ import { plural } from "./format";
 import type { FormatId, Operation, Quality, QueueMode, RowId, RowView } from "./types";
 
 export type Control =
-  | { kind: "output" | "into"; current: FormatId | null }
+  /** `held`: a row in scope waits for a format, so none counts as picked. */
+  | { kind: "output" | "into"; current: FormatId | null; held: boolean }
   | { kind: "quality"; current: Quality | null }
   | { kind: "extract" }
   | { kind: "none" };
@@ -28,8 +29,13 @@ function shared<T>(values: T[]): T | null {
 
 function controlOf(job: Operation, rows: RowView[]): Control {
   switch (job) {
-    case "convert": return { kind: "output", current: shared(rows.map((r) => r.to)) };
-    case "merge": return { kind: "into", current: shared(rows.map((r) => r.to)) };
+    case "convert":
+    case "merge": {
+      // A held row shows a default it can't run as: asking again must be
+      // possible, so nothing reads as already picked (UI-45).
+      const held = rows.some((r) => r.held);
+      return { kind: job === "convert" ? "output" : "into", current: held ? null : shared(rows.map((r) => r.to)), held };
+    }
     case "compress": return { kind: "quality", current: shared(rows.map((r) => r.quality)) };
     case "extract": return { kind: "extract" };
     default: return { kind: "none" };

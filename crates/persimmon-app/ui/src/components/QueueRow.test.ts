@@ -306,4 +306,23 @@ describe("QueueRow", () => {
     const r = source.slice(source.indexOf("  .row {"), source.indexOf("}", source.indexOf("  .row {")));
     expect(r).toContain("transition: color var(--duration-change) var(--ease-standard), background-color var(--duration-change) var(--ease-standard)");
   });
+  it("Pick a format is a link only where a format can be picked", () => {
+    const err = { code: "UNSUPPORTED_INPUT", file: null, reason: "r", fix: "Pick one of the formats this file can become.", action: "pickFormat" };
+    for (const [over, link] of [[{ op: "convert", from: "png" }, true], [{ op: "merge", from: null }, true], [{ op: "extract", from: "png" }, false],
+      [{ op: "compress", from: "png" }, false], [{ op: "convert", from: null }, false]] as const) {
+      const { unmount } = show(row({ ...over, state: "failed", error: err }));
+      expect(screen.queryByRole("button", { name: "Pick a format" }) !== null, JSON.stringify(over)).toBe(link);
+      unmount();
+    }
+  });
+
+  it("a Combine-mode receive looks like any other, and a failed one offers Remove", async () => {
+    const { container, unmount } = show(row({ op: "merge", state: "receiving", slow: false, photos: true, armed: false, name: "IMG.HEIC", inputs: [], path: "", size: 0, from: null, to: "pdf" }));
+    expect(container.querySelector(".chip.format")!.textContent).toBe("HEIC");
+    unmount();
+    const onRemove = vi.fn();
+    render(QueueRow, { row: row({ op: "merge", state: "failed", name: "IMG.HEIC", inputs: [], path: "", error: { code: "X", file: null, reason: "The disk is full", fix: "Free some space, then drag it in again." } }), selected: false, onCancel: vi.fn(), onRetry: vi.fn(), onReveal: vi.fn(), onSelect: vi.fn(), onRemove });
+    await fireEvent.click(screen.getByRole("button", { name: "Remove IMG.HEIC" }));
+    expect(onRemove).toHaveBeenCalledWith(1);
+  });
 });

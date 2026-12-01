@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import type { ComponentProps } from "svelte";
 import Toolbar from "./Toolbar.svelte";
+import source from "./Toolbar.svelte?raw";
 
 function show(over: Record<string, unknown> = {}) {
   const props = {
@@ -74,5 +75,17 @@ describe("Toolbar", () => {
     const p = show();
     await fireEvent.click(screen.getByRole("button", { name: "Add files" }));
     expect(p.onAdd).toHaveBeenCalled();
+  });
+  it("a held row's picker asks for a format", () => {
+    show({ control: { kind: "output", current: null, held: true } });
+    const select = screen.getByLabelText("Output format") as HTMLSelectElement;
+    expect(select.options[0].textContent).toBe("Pick a format…");
+    expect(select.value).toBe("");
+  });
+
+  it("Extract's line gives way before the button does", () => {
+    const where = source.slice(source.indexOf("  .where {"), source.indexOf("}", source.indexOf("  .where {")));
+    expect(where).toContain("min-width: 0");
+    expect(where).toContain("text-overflow: ellipsis");
   });
 });

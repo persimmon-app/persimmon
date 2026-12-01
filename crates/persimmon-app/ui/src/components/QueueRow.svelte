@@ -51,7 +51,10 @@
   /** Waiting for a format to be picked (UI-45). */
   const held = $derived(row.state === "queued" && row.held);
   /** A file that never came: nothing to retry, only to remove (UI-46). */
-  const dead = $derived((row.state === "failed" || row.state === "cancelled") && row.op !== "merge" && row.inputs.length === 0);
+  const dead = $derived((row.state === "failed" || row.state === "cancelled") && row.inputs.length === 0);
+  /** "Pick a format" only where a picker can take one: a converted file, or
+   * a Combine row (UI-12). Elsewhere the fix stays words. */
+  const pickable = $derived(row.op === "merge" || (row.op === "convert" && row.from !== null));
   /** An iCloud original that runs as it arrives says so (the Receiving rows artboard). */
   const icloud = $derived(row.state === "receiving" && row.photos && row.slow && row.armed);
   /** The promised name's extension, before the file is here. */
@@ -90,8 +93,8 @@
   class:appear
 >
   <Chip kind="format">
-    {#if row.op === "merge"}<span aria-hidden="true">×{row.inputs.length}</span><span class="vh">{row.inputs.length} files</span>
-    {:else if row.state === "receiving"}{promised}
+    {#if row.state === "receiving"}{promised}
+    {:else if row.op === "merge" && row.inputs.length}<span aria-hidden="true">×{row.inputs.length}</span><span class="vh">{row.inputs.length} files</span>
     {:else}{badge(row.from)}{/if}
   </Chip>
   <span class="arrow"><Icon name="arrow" size={14} /></span>
@@ -115,7 +118,7 @@
     {#if icloud}<span class="note">This one is only in iCloud; it converts when it arrives.</span>{/if}
     {#if row.state === "failed"}
       <span class="why">{culprit}{whyLine(row.error)}
-        {#if row.error.action}
+        {#if row.error.action && (row.error.action !== "pickFormat" || pickable)}
           {@const action = row.error.action}
           <Button variant="text" size="small" class="fix" tabindex={tab} onclick={(e) => { e.stopPropagation(); onFix(row.id, action); }}>{FIX_WORDS[action]}</Button>
         {/if}

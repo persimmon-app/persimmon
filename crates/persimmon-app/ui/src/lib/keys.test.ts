@@ -17,4 +17,17 @@ describe("queueOwnsKey", () => {
     expect(queueOwnsKey(key(select), false)).toBe(false);
     expect(queueOwnsKey(key(select, true), false)).toBe(true);
   });
+  it("a text field keeps ⌘A, ⌘⌫ and ⌘ arrows; the app's own chords still work", () => {
+    const field = document.createElement("input");
+    field.type = "search";
+    const press = (k: Record<string, unknown>) => queueOwnsKey({ target: field, metaKey: true, ...k } as unknown as KeyboardEvent, false);
+    for (const key of ["a", "Backspace", "Delete", "ArrowUp", "ArrowDown", "c", "v", "x", "z"]) expect(press({ key }), key).toBe(false);
+    expect(press({ key: "o" })).toBe(true);
+    expect(press({ key: "Enter" })).toBe(true);
+    expect(press({ key: "." })).toBe(true);
+    expect(press({ key: "≥", code: "Period", altKey: true })).toBe(true);
+    expect(press({ key: "K", code: "KeyK", shiftKey: true })).toBe(true);
+    expect(press({ key: "2", ctrlKey: true })).toBe(true);
+    expect(press({ key: "3" })).toBe(true);
+  });
 });

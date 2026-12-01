@@ -137,8 +137,10 @@ impl Runner {
         self.start_from(Source::Window);
     }
 
-    /// Cancel every running row and every file still coming (UI-21); a file
-    /// that arrives afterwards is dropped. How many were cancelled.
+    /// Cancel the batch (UI-21): every row waiting to run, every file still
+    /// coming (one that arrives afterwards is dropped) and every running
+    /// row. The waiting rows go first, in the queue's lock, so nothing new
+    /// starts as the running ones stop. A held row stays held. How many.
     pub fn cancel_all(&self) -> usize {
         let (running, coming): (Vec<RowId>, Vec<RowView>) = {
             let mut queue = lock(&self.inner.queue);
@@ -150,8 +152,11 @@ impl Runner {
                 .collect();
             let coming = rows
                 .iter()
-                .filter(|r| matches!(r.state, RowState::Receiving { .. }))
-                .filter_map(|r| queue.cancel_receiving(r.id))
+                .filter_map(|r| match r.state {
+                    RowState::Receiving { .. } => queue.cancel_receiving(r.id),
+                    RowState::Queued if !r.held => queue.update(r.id, RowState::Cancelled),
+                    _ => None,
+                })
                 .collect();
             (running, coming)
         };
@@ -1062,6 +1067,31 @@ mod tests {
         }
 
         const TWO: Limits = Limits { total: 2, media: 1 };
+
+        #[test]
+        fn cancel_all_stops_the_batch() {
+            let d = Dir::new("several-cancel-batch");
+            let (q, r, gate) = gated(TWO, Default::default());
+            let ids = add(
+                &q,
+                &[
+                    d.put("hold-a.png", &PNG_1X1),
+                    d.put("hold-b.png", &PNG_1X1),
+                    d.put("c.png", &PNG_1X1),
+                ],
+            );
+            r.start();
+            wait("two rows running", 5, || {
+                gate.now.load(Ordering::SeqCst) == 2
+            });
+            assert_eq!(r.cancel_all(), 3);
+            wait("the running rows cancelled", 5, || {
+                ids.iter().all(|id| state(&q, *id) == RowState::Cancelled)
+            });
+            std::thread::sleep(Duration::from_millis(300));
+            assert_eq!(gate.ran.load(Ordering::SeqCst), 2, "a queued row started");
+            assert_eq!(state(&q, ids[2]), RowState::Cancelled);
+        }
 
         #[test]
         fn cancel_all_cancels_running_and_receiving_rows() {
