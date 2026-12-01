@@ -5,6 +5,7 @@
 export type FormatId = string;
 export type RowId = number;
 export type Operation = "convert" | "compress" | "extract" | "merge" | "split";
+export type Quality = "low" | "medium" | "high" | "max";
 
 export interface Shown {
   code: string;
@@ -35,6 +36,8 @@ export type RowView = {
   size: number;
   output: string | null;
   note: string | null;
+  /** A Compress row's quality; null for any other job. */
+  quality: Quality | null;
   rev: number;
 } & RowState;
 
@@ -68,7 +71,7 @@ export interface SetTarget {
 }
 
 export interface JobOptions {
-  quality: "low" | "medium" | "high" | "max" | null;
+  quality: Quality | null;
   preset: "compatible" | "small" | null;
   pages: string | null;
   maxSize: number | null;

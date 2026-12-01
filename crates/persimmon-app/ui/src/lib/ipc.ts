@@ -2,12 +2,13 @@
 // Typed calls to the app's commands (crates/persimmon-app/src/app.rs).
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { FormatId, RowId, RowView, SetTarget } from "./types";
+import type { FormatId, Quality, RowId, RowView, SetTarget } from "./types";
 
 export const addPaths = (paths: string[]) => invoke<RowView[]>("add_paths", { paths });
 export const pickFiles = () => invoke<RowView[]>("pick_files");
 export const setTarget = (ids: RowId[], to: FormatId) => invoke<SetTarget>("set_target", { ids, to });
 export const targets = (ids: RowId[]) => invoke<FormatId[]>("targets", { ids });
+export const setQuality = (ids: RowId[], quality: Quality) => invoke<RowView[]>("set_quality", { ids, quality });
 export const removeRows = (ids: RowId[]) => invoke<RowId[]>("remove_rows", { ids });
 export const queueRows = () => invoke<RowView[]>("queue_rows");
 export const start = () => invoke<void>("start");

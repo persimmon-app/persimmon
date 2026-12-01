@@ -23,6 +23,7 @@ function commandsFor(s: Scenario): Record<string, (a: Record<string, unknown>) =
     drop_paths: () => [],
     set_target: () => ({ changed: [], skipped: 2 }),
     targets: () => ["avif", "jpeg", "mp3", "mp4", "png", "tiff", "webp"],
+    set_quality: (a) => rows().filter((r) => (a.ids as number[]).includes(r.id) && r.op === "compress").map((r) => ({ ...r, quality: a.quality })),
     remove_rows: (a) => a.ids,
     start: () => null,
     cancel_row: () => true,

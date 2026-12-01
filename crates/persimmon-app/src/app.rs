@@ -219,6 +219,19 @@ fn set_target(
     result
 }
 
+/// Set the quality of the Compress rows among `ids` (spec D3).
+#[tauri::command]
+fn set_quality(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<RowId>,
+    quality: persimmon_core::job::Quality,
+) -> Vec<RowView> {
+    let changed = state.queue().set_quality(&ids, quality);
+    emit_rows(&app, &changed);
+    changed
+}
+
 #[tauri::command]
 fn targets(state: State<'_, AppState>, ids: Vec<RowId>) -> Vec<FormatId> {
     state.queue().targets(&ids)
@@ -1061,6 +1074,7 @@ pub fn run() {
             dismiss_card,
             pick_files,
             set_target,
+            set_quality,
             targets,
             remove_rows,
             reorder_input,

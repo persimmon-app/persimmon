@@ -35,7 +35,7 @@ const ENGINES: EnginesView = {
 
 let nextId = 1;
 const base = (name: string, over: Partial<RowView>): RowView => ({
-  id: nextId++, rev: 1, note: null, inputs: [`/Users/me/Pictures/${name}`], path: `/Users/me/Pictures/${name}`, name,
+  id: nextId++, rev: 1, note: null, quality: null, inputs: [`/Users/me/Pictures/${name}`], path: `/Users/me/Pictures/${name}`, name,
   from: null, to: null, op: "convert", size: 1_000_000, output: null, state: "queued", ...over,
 } as RowView);
 
@@ -48,7 +48,7 @@ const DEFAULT_ROWS = (): RowView[] => [
   base("huge.png", { from: "png", to: "webp", size: 9_800_000, state: "failed", error: { code: "UNSUPPORTED_INPUT", file: "/Users/me/Pictures/huge.png", reason: "WebP can't be wider or taller than 16383 pixels (this image is 20000×12000)", fix: "Set a size limit of 16383 px or less, or pick PNG or JPEG." } } as Partial<RowView>),
   base("merged.pdf", { inputs: ["/Users/me/Desktop/scan-1.png", "/Users/me/Desktop/scan-2.png", "/Users/me/Desktop/notes.pdf"], path: "/Users/me/Desktop/scan-1.png", to: "pdf", op: "merge", size: 5_200_000, output: "/Users/me/Desktop/merged.pdf" }),
   base("Invoice.png", { note: "Saved to ~/Downloads/Persimmon — the original's folder isn't writable", inputs: ["/Users/me/Library/Mail/x/Invoice.png"], path: "/Users/me/Library/Mail/x/Invoice.png", from: "png", to: "jpeg", size: 900_000, output: "/Users/me/Downloads/Persimmon/Invoice.jpg", state: "done", outputSize: 210_000 } as Partial<RowView>),
-  base("small.jpg", { from: "jpeg", to: "jpeg", op: "compress", size: 120_000, state: "notSmaller" }),
+  base("small.jpg", { from: "jpeg", to: "jpeg", op: "compress", quality: "high", size: 120_000, state: "notSmaller" }),
 ];
 
 const receivingRow = (name: string, slow: boolean, photos: boolean): RowView =>

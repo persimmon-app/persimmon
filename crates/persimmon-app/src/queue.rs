@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use persimmon_core::error::ErrorCode;
 use persimmon_core::format::{FormatId, MediaKind};
 use persimmon_core::inputs::{expand_folder, is_package};
-use persimmon_core::job::{Job, JobOptions, PlanMode};
+use persimmon_core::job::{Job, JobOptions, PlanMode, Quality};
 use persimmon_core::output::OutputPolicy;
 use persimmon_core::registry::{Operation, Registry};
 
@@ -148,6 +148,8 @@ pub struct RowView {
     pub note: Option<String>,
     /// The name of the preset applied, if any.
     pub preset: Option<String>,
+    /// A Compress row's quality: its own, its preset's, or High (D3).
+    pub quality: Option<Quality>,
     /// Goes up with every change, so the window keeps the newest view.
     pub rev: u64,
     #[serde(flatten)]
@@ -209,6 +211,9 @@ struct Row {
     wanted: Option<FormatId>,
     /// The name shown while the file is still coming.
     waiting: Option<String>,
+    /// A Compress row's quality, picked in the toolbar; it replaces the
+    /// preset's (spec D3).
+    quality: Option<Quality>,
 }
 
 /// The rows, the output policy, and the target last picked for each kind
@@ -422,6 +427,24 @@ impl Queue {
             changed.push(self.refresh_at(i, Some(to)));
         }
         SetTarget { changed, skipped }
+    }
+
+    /// Set Compress rows' quality, dropping any preset on them; other rows,
+    /// and running, finished and cancelled ones, are left alone.
+    pub fn set_quality(&mut self, ids: &[RowId], quality: Quality) -> Vec<RowView> {
+        let mut changed = Vec::new();
+        for i in 0..self.rows.len() {
+            let row = &self.rows[i];
+            if !ids.contains(&row.id) || !editable(&row.state) || row.job.op != Operation::Compress
+            {
+                continue;
+            }
+            self.rows[i].quality = Some(quality);
+            self.rows[i].preset = None;
+            let target = self.rows[i].job.target;
+            changed.push(self.refresh_at(i, target));
+        }
+        changed
     }
 
     /// Apply a preset to queued and failed rows. Rows it doesn't fit fail
@@ -805,6 +828,7 @@ impl Queue {
             held: false,
             photos: false,
             wanted: None,
+            quality: None,
             waiting: None,
         }
     }
@@ -899,7 +923,10 @@ impl Queue {
             self.preview(row);
             return;
         }
-        row.job.options = JobOptions::default();
+        row.job.options = JobOptions {
+            quality: row.quality,
+            ..JobOptions::default()
+        };
         // Convert mode sends archives to Extract (spec D1).
         if row.job.op == Operation::Convert && kind == MediaKind::Archive {
             row.job.op = Operation::Extract;
@@ -1163,6 +1190,7 @@ fn placeholder() -> Row {
         held: false,
         photos: false,
         wanted: None,
+        quality: None,
         waiting: None,
     }
 }
@@ -1197,6 +1225,8 @@ fn view(row: &Row) -> RowView {
         output: row.output.clone(),
         note: row.note.clone(),
         preset: row.preset.as_ref().map(|p| p.name.clone()),
+        quality: (row.job.op == Operation::Compress)
+            .then(|| row.job.options.quality.unwrap_or(Quality::High)),
         rev: row.rev,
         state: row.state.clone(),
     }
@@ -1264,6 +1294,68 @@ mod tests {
 
     fn convert() -> Recipe {
         Recipe::Mode(QueueMode::Convert)
+    }
+
+    #[test]
+    fn a_compress_row_shows_high_by_default() {
+        let d = Dir::new("quality-default");
+        let mut q = queue();
+        let c = q.add(&[d.put("a.png", &PNG_1X1)], QueueMode::Compress);
+        assert_eq!(c[0].quality, Some(Quality::High));
+        let v = q.add(&[d.put("b.png", &PNG_1X1)], QueueMode::Convert);
+        assert_eq!(v[0].quality, None);
+    }
+
+    #[test]
+    fn set_quality_changes_compress_rows_only() {
+        let d = Dir::new("quality-only");
+        let mut q = queue();
+        let convert = q.add(&[d.put("a.png", &PNG_1X1)], QueueMode::Convert)[0].id;
+        let squeeze = q.add(&[d.put("b.png", &PNG_1X1)], QueueMode::Compress)[0].id;
+        let changed = q.set_quality(&[convert, squeeze], Quality::Low);
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0].id, squeeze);
+        assert_eq!(changed[0].quality, Some(Quality::Low));
+        let i = q.rows.iter().position(|r| r.id == squeeze).unwrap();
+        assert_eq!(q.rows[i].job.options.quality, Some(Quality::Low));
+    }
+
+    #[test]
+    fn set_quality_replaces_a_preset() {
+        let d = Dir::new("quality-preset");
+        let mut q = queue();
+        let preset = Preset {
+            id: "small".into(),
+            name: "Small".into(),
+            builtin: false,
+            mode: QueueMode::Compress,
+            target: None,
+            options: JobOptions {
+                quality: Some(Quality::Medium),
+                ..JobOptions::default()
+            },
+        };
+        let id = q.add_with(&[d.put("a.png", &PNG_1X1)], &Recipe::Preset(preset))[0].id;
+        let changed = q.set_quality(&[id], Quality::Max);
+        assert_eq!(changed[0].preset, None);
+        assert_eq!(changed[0].quality, Some(Quality::Max));
+    }
+
+    #[test]
+    fn set_quality_leaves_running_and_done_rows_alone() {
+        let d = Dir::new("quality-busy");
+        let mut q = queue();
+        let ids: Vec<RowId> = q
+            .add(
+                &[d.put("a.png", &PNG_1X1), d.put("b.png", &PNG_1X1)],
+                QueueMode::Compress,
+            )
+            .iter()
+            .map(|r| r.id)
+            .collect();
+        q.update(ids[0], RowState::Running { fraction: None });
+        q.update(ids[1], RowState::NotSmaller);
+        assert!(q.set_quality(&ids, Quality::Low).is_empty());
     }
 
     #[test]
