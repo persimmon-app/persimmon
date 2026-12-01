@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import QueueRow from "./QueueRow.svelte";
+import source from "./QueueRow.svelte?raw";
 import type { RowView } from "../lib/types";
 
 const base = {
@@ -66,6 +67,41 @@ describe("QueueRow", () => {
     expect(lines).toEqual(["Encoded in software — this Mac’s hardware encoder isn’t available.", "Saved to ~/Downloads/Persimmon — the original's folder isn't writable"]);
   });
 
+  it("a selected row has its edge and tint", () => {
+    const rule = source.slice(source.indexOf("  .row.selected {"), source.indexOf("}", source.indexOf("  .row.selected {")));
+    expect(rule).toContain("var(--selected-edge)");
+    expect(rule).toContain("var(--selected-bg)");
+    const { container } = render(QueueRow, { row: row({ state: "queued" }), selected: true, onCancel: vi.fn(), onRetry: vi.fn(), onReveal: vi.fn(), onSelect: vi.fn() });
+    expect(container.querySelector(".row")!.classList.contains("selected")).toBe(true);
+  });
+
+  it("format badges are fixed-width chips", () => {
+    const { container } = show(row({ state: "running", fraction: 0.5 }));
+    const chips = container.querySelectorAll(".chip.format");
+    expect([...chips].map((c) => c.textContent)).toEqual(["PNG", "JPEG"]);
+    expect(chips[1].classList.contains("running")).toBe(true);
+    expect(chips[0].classList.contains("running")).toBe(false);
+  });
+
+  it("extract's target is a folder", () => {
+    const { container } = show(row({ state: "queued", op: "extract", from: "zip", to: null }));
+    const to = container.querySelectorAll(".chip.format")[1];
+    expect(to.querySelector("svg")?.getAttribute("data-icon")).toBe("folder");
+    expect(to.querySelector(".vh")?.textContent).toBe("into a folder");
+  });
+
+  it("every row keeps the disclosure column", () => {
+    const { container } = show(row({ state: "queued" }));
+    expect(container.querySelector(".cell > .lead-space")).toBeTruthy();
+  });
+
+  it("the active row shows the focus ring when asked", () => {
+    const { container } = render(QueueRow, { row: row({ state: "queued" }), selected: false, active: true, focused: true, onCancel: vi.fn(), onRetry: vi.fn(), onReveal: vi.fn(), onSelect: vi.fn() });
+    expect(container.querySelector(".row")!.classList.contains("focused")).toBe(true);
+    const rule = source.slice(source.indexOf("  .row.focused {"), source.indexOf("}", source.indexOf("  .row.focused {")));
+    expect(rule).toContain("var(--focus-ring)");
+  });
+
   it("shows a row that was already small", () => {
     show(row({ state: "notSmaller" }));
     expect(screen.getByText("Already small")).toBeTruthy();
@@ -109,11 +145,6 @@ describe("QueueRow", () => {
     show(row({ state: "cancelled" }));
     expect(screen.getByText("Cancelled")).toBeTruthy();
     expect(screen.getByLabelText("Retry a.png")).toBeTruthy();
-  });
-
-  it("names EXTRACT as the target of an archive", () => {
-    show({ ...base, from: "zip", to: null, op: "extract", state: "queued" } as unknown as RowView);
-    expect(screen.getByText("EXTRACT")).toBeTruthy();
   });
 
   it("shows a file still coming from Photos, with Cancel", async () => {

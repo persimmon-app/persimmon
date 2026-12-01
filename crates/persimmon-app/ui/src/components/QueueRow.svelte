@@ -2,17 +2,20 @@
 <!-- One queue row, as the canvas's macOS window draws it (DD-13 … DD-17). -->
 <script lang="ts">
   import Button from "./Button.svelte";
+  import Chip from "./Chip.svelte";
   import type { Snippet } from "svelte";
   import Icon from "./Icon.svelte";
   import { badge, size, target } from "../lib/format";
   import type { RowId, RowView } from "../lib/types";
 
   let {
-    row, selected, active = false, onCancel, onRetry, onReveal, onSelect, lead, after,
+    row, selected, active = false, focused = false, onCancel, onRetry, onReveal, onSelect, lead, after,
   }: {
     row: RowView; selected: boolean;
     /** The grid's active row: only its controls are in the tab order. */
     active?: boolean;
+    /** The active row while the grid has keyboard focus: it draws the ring (UI-04). */
+    focused?: boolean;
     onCancel: (id: RowId) => void; onRetry: (id: RowId) => void;
     onReveal: (id: RowId) => void; onSelect: (id: RowId, e: MouseEvent) => void;
     /** Before the row's line, and below it: the Combine row's disclosure
@@ -52,16 +55,25 @@
      names this row, so VoiceOver keeps following the arrows after a click. -->
 <!-- svelte-ignore a11y_interactive_supports_focus -->
 <div id="row-{row.id}" role="row" aria-selected={selected} aria-label={label} onclick={(e) => onSelect(row.id, e)} onkeydown={() => {}}>
-<div role="gridcell" class="cell" class:lead={!!lead}>
-{#if lead}{@render lead()}{/if}
+<div role="gridcell" class="cell">
+<!-- Every row keeps the disclosure's column, so the chips line up with a
+     Combine row's (UI-10). -->
+{#if lead}{@render lead()}{:else}<span class="lead-space"></span>{/if}
 <div
   class="row {row.state}"
   class:running={row.state === "running"}
   class:selected
+  class:focused
 >
-  <span class="badge">{row.op === "merge" ? `${row.inputs.length} FILES` : badge(row.from)}</span>
+  <Chip kind="format">
+    {#if row.op === "merge"}<span aria-hidden="true">×{row.inputs.length}</span><span class="vh">{row.inputs.length} files</span>
+    {:else}{badge(row.from)}{/if}
+  </Chip>
   <span class="arrow"><Icon name="arrow" size={14} /></span>
-  <span class="badge to">{target(row)}</span>
+  <Chip kind="format" running={row.state === "running"}>
+    {#if row.op === "extract"}<Icon name="folder" size={13} /><span class="vh">into a folder</span>
+    {:else}{target(row)}{/if}
+  </Chip>
   <div class="file">
     <span class="name">{row.name}</span>
     {#if row.state === "running"}
@@ -104,12 +116,12 @@
 
 
 <style>
-  .cell { display: grid; grid-template-columns: 1fr; }
-  .cell.lead { grid-template-columns: auto 1fr; }
+  .cell { display: grid; grid-template-columns: 24px 1fr; }
+  .lead-space { border-bottom: 1px solid var(--line); }
   .after { grid-column: 1 / -1; }
   .row {
     display: grid;
-    grid-template-columns: auto auto auto 1fr auto 104px 72px;
+    grid-template-columns: 46px auto 46px 1fr auto 104px 72px;
     align-items: center;
     gap: var(--space-3);
     padding: 13px 20px;
@@ -118,7 +130,11 @@
     border-left: 2px solid transparent;
     cursor: default;
   }
-  .row.selected { background: var(--surface); }
+  .row.selected {
+    box-shadow: inset 0 0 0 999px var(--selected-bg);
+    border-left-color: var(--selected-edge);
+  }
+  .row.focused { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   .row.queued { color: var(--muted); }
   .row.running { background: var(--raised); }
   .row.done, .row.notSmaller, .row.cancelled { color: var(--faint); }
@@ -126,16 +142,6 @@
     border-left-color: var(--error);
     background: color-mix(in srgb, var(--error) 7%, transparent);
   }
-  .badge {
-    font-family: var(--font-data);
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    padding: 2px 6px;
-    border-radius: var(--radius-badge);
-    border: 1px solid var(--line);
-  }
-  .running .badge.to { background: var(--accent-tint); color: var(--accent-text); border-color: transparent; }
   .arrow { display: flex; color: var(--faint); }
   .file { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .name {
@@ -169,4 +175,5 @@
   button.icon { padding: 3px; display: flex; }
   button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .waiting { color: var(--muted); font-size: var(--text-meta); }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

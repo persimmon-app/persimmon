@@ -189,6 +189,11 @@
   }
 
   let grid: HTMLDivElement | undefined = $state();
+  /** The grid has focus, reached by the keyboard: its active row draws the
+   * focus ring (UI-04). A click focuses it too, but shows no ring. */
+  let gridFocus = $state(false);
+  let keyboard = $state(false);
+  const ringOn = (id: RowId) => gridFocus && keyboard && anchor === id;
   function select(id: RowId, mode: "replace" | "range" | "toggle") {
     ({ selected, anchor } = clicked(rows.map((r) => r.id), { selected, anchor }, id, mode));
     // Back to the grid, even from a row's button: VoiceOver follows the
@@ -258,7 +263,8 @@
 
 <!-- The next action in the window clears a confirmation or a note; capture,
      so the action that shows a message runs after and keeps it. -->
-<svelte:window onkeydown={onKey} onkeydowncapture={() => messages.action()} onpointerdowncapture={() => messages.action()} />
+<svelte:window onkeydown={onKey} onkeydowncapture={() => { keyboard = true; messages.action(); }}
+  onpointerdowncapture={() => { keyboard = false; messages.action(); }} />
 
 <div class="window">
   <Sidebar {mode} onMode={chooseMode} preset={settings?.preset ?? null} {presets} onPreset={choosePreset}
@@ -302,15 +308,16 @@
       <div class="queue" role="grid" aria-label="Queue" aria-multiselectable="true" tabindex="0" bind:this={grid}
         aria-activedescendant={anchor !== null && rows.some((r) => r.id === anchor) ? `row-${anchor}` : undefined}
         onclick={(e) => { if (e.target === e.currentTarget) { selected = []; anchor = null; } }}
+        onfocusin={() => (gridFocus = true)} onfocusout={() => (gridFocus = false)}
         onkeydown={() => {}}>
         {#each rows as row (row.id)}
           {#if row.op === "merge"}
-            <CombineRow {row} selected={selected.includes(row.id)} active={anchor === row.id}
+            <CombineRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)}
               onSelect={(id, e) => select(id, e.shiftKey ? "range" : e.metaKey ? "toggle" : "replace")}
               onCancel={(id) => ipc.cancelRow(id)} onRetry={(id) => ipc.retryRow(id)} onReveal={(id) => reveal(ipc.revealRow(id))}
               onReorder={reorder} onRemoveInput={removeInput} />
           {:else}
-            <QueueRow {row} selected={selected.includes(row.id)} active={anchor === row.id}
+            <QueueRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)}
               onSelect={(id, e) => select(id, e.shiftKey ? "range" : e.metaKey ? "toggle" : "replace")}
               onCancel={(id) => ipc.cancelRow(id)} onRetry={(id) => ipc.retryRow(id)} onReveal={(id) => reveal(ipc.revealRow(id))} />
           {/if}
@@ -332,4 +339,7 @@
   .window { height: 100vh; display: flex; }
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .queue { flex: 1; overflow-y: auto; }
+  /* The active row draws the ring; with none yet, the grid does. */
+  .queue:focus { outline: none; }
+  .queue:focus-visible:not([aria-activedescendant]) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 </style>

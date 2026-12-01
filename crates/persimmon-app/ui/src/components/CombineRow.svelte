@@ -6,9 +6,9 @@
   import type { RowId, RowView } from "../lib/types";
 
   let {
-    row, selected, active = false, onCancel, onRetry, onReveal, onSelect, onReorder, onRemoveInput,
+    row, selected, active = false, focused = false, onCancel, onRetry, onReveal, onSelect, onReorder, onRemoveInput,
   }: {
-    row: RowView; selected: boolean; active?: boolean;
+    row: RowView; selected: boolean; active?: boolean; focused?: boolean;
     onCancel: (id: RowId) => void; onRetry: (id: RowId) => void; onReveal: (id: RowId) => void;
     onSelect: (id: RowId, e: MouseEvent) => void;
     onReorder: (id: RowId, from: number, to: number) => void;
@@ -49,7 +49,7 @@
   let dragging: number | null = $state(null);
 </script>
 
-<QueueRow {row} {selected} {active} {onCancel} {onRetry} {onReveal} {onSelect}>
+<QueueRow {row} {selected} {active} {focused} {onCancel} {onRetry} {onReveal} {onSelect}>
   {#snippet lead()}
     <button class="disclose" tabindex={tab} aria-expanded={open} aria-label="Show the {row.inputs.length} files in {row.name}"
       onclick={(e) => { e.stopPropagation(); open = !open; }}>

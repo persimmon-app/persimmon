@@ -74,4 +74,18 @@ describe("the queue grid", () => {
     expect(screen.getByRole("button", { name: "Cancel b.png" }).getAttribute("tabindex")).toBe("0");
     expect(screen.getByRole("button", { name: "Retry c.png" }).getAttribute("tabindex")).toBe("-1");
   });
+
+  it("the active row shows the focus ring when the grid has keyboard focus", async () => {
+    const g = await grid();
+    g.focus();
+    await fireEvent.keyDown(g, { key: "ArrowDown" });
+    const first = () => document.getElementById("row-1")!.querySelector(".row")!;
+    expect(first().classList.contains("focused")).toBe(true);
+    await fireEvent.pointerDown(window);
+    expect(first().classList.contains("focused")).toBe(false);
+    await fireEvent.keyDown(g, { key: "ArrowDown" });
+    g.blur();
+    await tick();
+    expect(document.getElementById("row-2")!.querySelector(".row")!.classList.contains("focused")).toBe(false);
+  });
 });

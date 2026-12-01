@@ -16,9 +16,11 @@ function show() {
 }
 
 describe("CombineRow", () => {
-  it("says how many files it combines and into what", () => {
+  it("a combine row counts its inputs in the chip", () => {
     show();
-    expect(screen.getByText("3 FILES")).toBeTruthy();
+    const chip = document.querySelector(".chip.format")!;
+    expect(chip.textContent).toContain("×3");
+    expect(chip.querySelector(".vh")?.textContent).toBe("3 files");
     expect(screen.getByText("merged.pdf")).toBeTruthy();
   });
 
