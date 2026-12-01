@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use persimmon_mac::promises::PromiseEvent;
 use persimmon_mac::services::{Service, ServiceRequest};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use super::{AppState, emit_note, emit_rows, lock, show_main, wheel};
 use crate::history::{Batch, ItemOutcome, Source};
@@ -92,6 +92,10 @@ pub(super) fn on_promise(app: &AppHandle, event: PromiseEvent, origin: Origin) {
                 let id = view.id;
                 lock(&state.receiving).insert(item, id);
                 emit_rows(app, &[view]);
+                // The panel confirms "N added" for promised files too (UI-15).
+                if origin == Origin::Panel {
+                    let _ = app.emit_to("drop", "panel-added", 1usize);
+                }
                 Some(id)
             };
             let Some(id) = id else {

@@ -27,6 +27,8 @@ export const onConfirmQuit = (f: (p: { running: number; rules: number } | null) 
 import type { QueueMode, SettingsView, WheelShow } from "./types";
 
 export const dropPaths = (paths: string[]) => invoke<RowView[]>("drop_paths", { paths });
+/** A promised file dropped on the panel started arriving (one per file). */
+export const onPanelAdded = (f: (n: number) => void): Promise<UnlistenFn> => listen<number>("panel-added", (e) => f(e.payload));
 /** The wheel: a drop with its point, in the wheel window's points. */
 export const wheelDrop = (paths: string[], x: number, y: number) => invoke<void>("wheel_drop", { paths, x, y });
 /** The wheel: a click on a segment's index, the hub (null), or -1 to cancel. */
