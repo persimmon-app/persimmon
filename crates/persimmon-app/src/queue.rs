@@ -104,11 +104,24 @@ pub enum RowState {
     },
     Cancelled,
     /// A file still coming from Photos (spec D5): no input yet. `slow`
-    /// once it has taken a while, which means an iCloud download.
+    /// once it has taken a while, which means an iCloud download; `armed`
+    /// when it runs as it arrives (the panel, or Start meanwhile).
     Receiving {
         slow: bool,
         photos: bool,
+        armed: bool,
     },
+}
+
+/// Why a promised file never came, in the terms the row says it (UI-46).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiveFailure {
+    /// The disk is full.
+    NoSpace,
+    /// The network, or iCloud, didn't deliver it.
+    Network,
+    /// Anything else; the system's words go in brackets.
+    Other,
 }
 
 /// What became of a promised file that arrived.
@@ -150,6 +163,8 @@ pub struct RowView {
     pub preset: Option<String>,
     /// A Compress row's quality: its own, its preset's, or High (D3).
     pub quality: Option<Quality>,
+    /// Waiting for a format to be picked: Start leaves it until then.
+    pub held: bool,
     /// Goes up with every change, so the window keeps the newest view.
     pub rev: u64,
     #[serde(flatten)]
@@ -558,6 +573,7 @@ impl Queue {
         row.state = RowState::Receiving {
             slow: false,
             photos,
+            armed: start_when_ready,
         };
         row.rev = self.bump();
         let v = view(&row);
@@ -575,6 +591,7 @@ impl Queue {
         row.state = RowState::Receiving {
             slow: true,
             photos: row.photos,
+            armed: row.start_when_ready,
         };
         row.rev = rev;
         Some(view(row))
@@ -631,11 +648,15 @@ impl Queue {
                 .unwrap_or_default();
             let format = self.reg.format(t).name.to_uppercase();
             self.rows[i].note = Some(format!(
-                "{name} can't become {format} — pick a format, then Start."
+                "{name} can’t become {format} — pick a format, then Start."
             ));
             self.rows[i].held = true;
             shown = view(&self.rows[i]);
             start = false;
+        } else if !start && shown.state == RowState::Queued {
+            // It waits for Start, with the rows already here.
+            self.rows[i].note = Some("Arrived — it converts with the rest.".into());
+            shown = view(&self.rows[i]);
         }
         Received::Queued {
             view: Box::new(shown),
@@ -643,27 +664,47 @@ impl Queue {
         }
     }
 
-    /// The promised file for row `id` never came.
-    pub fn receive_failed(&mut self, id: RowId) -> Option<RowView> {
+    /// The promised file for row `id` never came: say why in local terms
+    /// when the cause is local (UI-46). `system` is the system's words.
+    pub fn receive_failed(
+        &mut self,
+        id: RowId,
+        cause: ReceiveFailure,
+        system: &str,
+    ) -> Option<RowView> {
         let rev = self.bump();
         let row = self.rows.iter_mut().find(|r| r.id == id)?;
         if !matches!(row.state, RowState::Receiving { .. }) {
             return None;
         }
         let name = row.waiting.clone().unwrap_or_else(|| PHOTO_NAME.into());
-        let (reason, fix) = if row.photos {
-            (
-                "The original couldn't be downloaded from iCloud",
-                "Open it in Photos to download it, then try again",
-            )
-        } else {
-            ("The file couldn't be received", "Drag it in again")
+        let (reason, fix) = match (cause, row.photos) {
+            (ReceiveFailure::NoSpace, _) => (
+                "The disk is full".to_string(),
+                "Free some space, then drag it in again.",
+            ),
+            (ReceiveFailure::Network, true) => (
+                "Photos couldn’t download the original from iCloud".to_string(),
+                "Open Photos to download it, then drag it in again.",
+            ),
+            (ReceiveFailure::Other, true) => (
+                format!("Photos couldn’t hand over the original ({system})"),
+                "Drag it in again.",
+            ),
+            (_, false) => (
+                format!("The file couldn’t be received ({system})"),
+                "Drag it in again.",
+            ),
         };
         row.state = RowState::Failed {
             error: app_error(
-                ErrorCode::InputNotFound,
+                if cause == ReceiveFailure::NoSpace {
+                    ErrorCode::OutputNotWritable
+                } else {
+                    ErrorCode::InputNotFound
+                },
                 Path::new(&name),
-                reason,
+                &reason,
                 Some(fix),
             ),
         };
@@ -684,13 +725,31 @@ impl Queue {
         Some(view(row))
     }
 
-    /// Start was asked for: files still coming run when they arrive.
-    pub fn start_requested(&mut self) {
-        for row in &mut self.rows {
-            if matches!(row.state, RowState::Receiving { .. }) {
-                row.start_when_ready = true;
-            }
+    /// Start was asked for: files still coming run when they arrive. The
+    /// rows that changed, for the window.
+    pub fn start_requested(&mut self) -> Vec<RowView> {
+        let mut changed = Vec::new();
+        for i in 0..self.rows.len() {
+            let RowState::Receiving {
+                slow,
+                photos,
+                armed: false,
+            } = self.rows[i].state
+            else {
+                continue;
+            };
+            let rev = self.bump();
+            let row = &mut self.rows[i];
+            row.start_when_ready = true;
+            row.state = RowState::Receiving {
+                slow,
+                photos,
+                armed: true,
+            };
+            row.rev = rev;
+            changed.push(view(row));
         }
+        changed
     }
 
     /// A row's staging folder, if its file came from Photos.
@@ -747,14 +806,6 @@ impl Queue {
             .collect()
     }
 
-    /// Start from the window means every queued row, held ones too: they
-    /// run with the format they show.
-    pub fn release_held(&mut self) {
-        for row in self.rows.iter_mut().filter(|r| r.held) {
-            row.held = false;
-        }
-    }
-
     pub fn update(&mut self, id: RowId, state: RowState) -> Option<RowView> {
         let rev = self.bump();
         let note = match &state {
@@ -772,6 +823,10 @@ impl Queue {
         if let RowState::Done { output, .. } = &state {
             row.output = Some(output.clone());
             row.note = note;
+        } else if row.state == RowState::Queued && matches!(state, RowState::Running { .. }) {
+            // A queued row's note is about waiting ("Arrived — …"): it goes
+            // when the row runs.
+            row.note = None;
         }
         row.state = state;
         row.rev = rev;
@@ -1225,6 +1280,7 @@ fn view(row: &Row) -> RowView {
         output: row.output.clone(),
         note: row.note.clone(),
         preset: row.preset.as_ref().map(|p| p.name.clone()),
+        held: row.held,
         quality: (row.job.op == Operation::Compress)
             .then(|| row.job.options.quality.unwrap_or(Quality::High)),
         rev: row.rev,
@@ -1391,7 +1447,7 @@ mod tests {
         assert_eq!(view.state, RowState::Queued);
         assert_eq!(
             view.note.as_deref(),
-            Some("song.mp3 can't become JPEG — pick a format, then Start.")
+            Some("song.mp3 can’t become JPEG — pick a format, then Start.")
         );
         assert_ne!(view.to, Some(FormatId::Jpeg));
         assert!(view.to.is_some());
@@ -1403,8 +1459,150 @@ mod tests {
         assert!(!start);
         assert_eq!(
             view.note.as_deref(),
-            Some("IMG.png can't become MP4 — pick a format, then Start.")
+            Some("IMG.png can’t become MP4 — pick a format, then Start.")
         );
+    }
+
+    /// A song promised to the wheel's JPEG segment, arrived: held.
+    fn held_song(d: &Dir, q: &mut Queue) -> RowView {
+        let a = q.add_receiving("song", &convert(), true, false, Some(FormatId::Jpeg));
+        let song = d.0.join("promised").join("1-1").join("song.mp3");
+        std::fs::create_dir_all(song.parent().unwrap()).unwrap();
+        std::fs::copy(
+            persimmon_corpus::media::media_sample("aud-mp3")
+                .unwrap_or_else(|| persimmon_corpus::media::media_sample("aud-flac").unwrap()),
+            &song,
+        )
+        .unwrap();
+        let Received::Queued { view, .. } = q.received(a.id, &song) else {
+            panic!()
+        };
+        *view
+    }
+
+    #[test]
+    fn a_held_row_says_so() {
+        let d = Dir::new("held-says");
+        let mut q = photos_queue(&d.0.join("out"));
+        let view = held_song(&d, &mut q);
+        assert!(view.held);
+        assert_eq!(view.state, RowState::Queued);
+        assert!(!q.any_queued(), "a held row isn't waiting to run");
+    }
+
+    #[test]
+    fn picking_a_format_releases_a_held_row() {
+        let d = Dir::new("held-pick");
+        let mut q = photos_queue(&d.0.join("out"));
+        let view = held_song(&d, &mut q);
+        let to = q.targets(&[view.id])[0];
+        let changed = q.set_target(&[view.id], to).changed;
+        assert!(!changed[0].held);
+        assert_eq!(changed[0].note, None);
+    }
+
+    #[test]
+    fn an_arrived_row_waiting_for_start_says_so() {
+        let d = Dir::new("arrived-note");
+        let mut q = photos_queue(&d.0.join("out"));
+        let a = q.add_receiving("IMG.HEIC", &convert(), false, true, None);
+        let Received::Queued { view, start } = q.received(a.id, &land(&d, "1-1", "IMG.png")) else {
+            panic!()
+        };
+        assert!(!start);
+        assert_eq!(
+            view.note.as_deref(),
+            Some("Arrived — it converts with the rest.")
+        );
+        let b = q.add_receiving("IMG2.HEIC", &convert(), true, true, None);
+        let Received::Queued { view, start } = q.received(b.id, &land(&d, "1-2", "IMG2.png"))
+        else {
+            panic!()
+        };
+        assert!(start);
+        assert_eq!(view.note, None);
+        // The note goes once the row runs.
+        let running = q
+            .update(a.id, RowState::Running { fraction: None })
+            .unwrap();
+        assert_eq!(running.note, None);
+    }
+
+    #[test]
+    fn a_receiving_row_knows_it_is_armed() {
+        let mut q = queue();
+        let a = q.add_receiving("IMG.HEIC", &convert(), false, true, None);
+        assert!(matches!(a.state, RowState::Receiving { armed: false, .. }));
+        let armed = q.start_requested();
+        assert_eq!(armed.len(), 1);
+        assert!(matches!(
+            armed[0].state,
+            RowState::Receiving { armed: true, .. }
+        ));
+        assert!(armed[0].rev > a.rev);
+        let slow = q.slow(a.id).unwrap();
+        assert!(matches!(
+            slow.state,
+            RowState::Receiving {
+                slow: true,
+                armed: true,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_failed_receive_says_why_in_local_terms() {
+        let mut q = queue();
+        let cases = [
+            (
+                true,
+                ReceiveFailure::NoSpace,
+                "The disk is full",
+                "Free some space, then drag it in again.",
+            ),
+            (
+                false,
+                ReceiveFailure::NoSpace,
+                "The disk is full",
+                "Free some space, then drag it in again.",
+            ),
+            (
+                true,
+                ReceiveFailure::Network,
+                "Photos couldn’t download the original from iCloud",
+                "Open Photos to download it, then drag it in again.",
+            ),
+            (
+                true,
+                ReceiveFailure::Other,
+                "Photos couldn’t hand over the original (The operation couldn’t be completed.)",
+                "Drag it in again.",
+            ),
+            (
+                false,
+                ReceiveFailure::Network,
+                "The file couldn’t be received (The operation couldn’t be completed.)",
+                "Drag it in again.",
+            ),
+            (
+                false,
+                ReceiveFailure::Other,
+                "The file couldn’t be received (The operation couldn’t be completed.)",
+                "Drag it in again.",
+            ),
+        ];
+        for (photos, cause, reason, fix) in cases {
+            let a = q.add_receiving("IMG.HEIC", &convert(), false, photos, None);
+            let failed = q
+                .receive_failed(a.id, cause, "The operation couldn’t be completed.")
+                .unwrap();
+            let RowState::Failed { error } = &failed.state else {
+                panic!("{failed:?}")
+            };
+            assert_eq!(error.reason, reason, "{photos} {cause:?}");
+            assert_eq!(error.fix.as_deref(), Some(fix), "{photos} {cause:?}");
+        }
     }
 
     #[test]
@@ -1418,7 +1616,8 @@ mod tests {
             a.state,
             RowState::Receiving {
                 slow: false,
-                photos: true
+                photos: true,
+                armed: false,
             }
         );
         assert_eq!(a.name, "IMG_0001.HEIC");
@@ -1429,23 +1628,26 @@ mod tests {
         };
         assert_eq!(view.state, RowState::Queued);
         assert!(!start);
-        let failed = q.receive_failed(b.id).unwrap();
+        let failed = q
+            .receive_failed(b.id, ReceiveFailure::Network, "offline")
+            .unwrap();
         let RowState::Failed { error } = &failed.state else {
             panic!("{failed:?}")
         };
         assert_eq!(
             error.reason,
-            "The original couldn't be downloaded from iCloud"
+            "Photos couldn’t download the original from iCloud"
         );
         assert_eq!(
             error.fix.as_deref(),
-            Some("Open it in Photos to download it, then try again")
+            Some("Open Photos to download it, then drag it in again.")
         );
         assert_eq!(
             q.get(c.id).unwrap().state,
             RowState::Receiving {
                 slow: false,
-                photos: true
+                photos: true,
+                armed: false,
             }
         );
         assert!(!q.any_queued() || q.get(a.id).unwrap().state == RowState::Queued);
@@ -1499,16 +1701,19 @@ mod tests {
             a.state,
             RowState::Receiving {
                 slow: false,
-                photos: false
+                photos: false,
+                armed: false,
             }
         );
         assert_eq!(a.name, "Dragged file");
-        let failed = q.receive_failed(a.id).unwrap();
+        let failed = q
+            .receive_failed(a.id, ReceiveFailure::Network, "offline")
+            .unwrap();
         let RowState::Failed { error } = &failed.state else {
             panic!("{failed:?}")
         };
-        assert_eq!(error.reason, "The file couldn't be received");
-        assert_eq!(error.fix.as_deref(), Some("Drag it in again"));
+        assert_eq!(error.reason, "The file couldn’t be received (offline)");
+        assert_eq!(error.fix.as_deref(), Some("Drag it in again."));
         let b = q.add_receiving("invoice.png", &convert(), false, false, None);
         q.received(b.id, &land(&d, "1-1", "invoice.png"));
         let done = q
@@ -1542,7 +1747,8 @@ mod tests {
             q.slow(a.id).unwrap().state,
             RowState::Receiving {
                 slow: true,
-                photos: true
+                photos: true,
+                armed: false,
             }
         );
         q.received(a.id, &land(&d, "1-1", "IMG.png"));
@@ -1690,7 +1896,7 @@ mod tests {
         let mut q = photos_queue(&d.0.join("out"));
         let waiting = q.add_receiving("A.HEIC", &convert(), false, true, None);
         let failed = q.add_receiving("B.HEIC", &convert(), false, true, None);
-        q.receive_failed(failed.id);
+        q.receive_failed(failed.id, ReceiveFailure::Network, "offline");
         let cancelled = q.add_receiving("C.HEIC", &convert(), false, true, None);
         q.cancel_receiving(cancelled.id);
         for id in [waiting.id, failed.id, cancelled.id] {
@@ -1701,7 +1907,8 @@ mod tests {
             q.get(waiting.id).unwrap().state,
             RowState::Receiving {
                 slow: false,
-                photos: true
+                photos: true,
+                armed: false,
             }
         );
         assert!(matches!(

@@ -8,13 +8,13 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use persimmon_mac::promises::PromiseEvent;
+use persimmon_mac::promises::{PromiseEvent, ReceiveCause};
 use persimmon_mac::services::{Service, ServiceRequest};
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::{AppState, emit_note, emit_rows, lock, show_main, wheel};
 use crate::history::{Batch, ItemOutcome, Source};
-use crate::queue::{Queue, Received, Recipe, RowView};
+use crate::queue::{Queue, ReceiveFailure, Received, Recipe, RowView};
 
 /// After this long, a file still coming from Photos is downloading from
 /// iCloud.
@@ -130,9 +130,18 @@ pub(super) fn on_promise(app: &AppHandle, event: PromiseEvent, origin: Origin) {
                 _ => discard(&path),
             }
         }
-        PromiseEvent::Failed { item, .. } => {
+        PromiseEvent::Failed {
+            item,
+            reason,
+            cause,
+        } => {
             let id = lock(&state.receiving).remove(&item);
-            let failed = id.and_then(|id| state.queue().receive_failed(id));
+            let cause = match cause {
+                ReceiveCause::NoSpace => ReceiveFailure::NoSpace,
+                ReceiveCause::Network => ReceiveFailure::Network,
+                ReceiveCause::Other => ReceiveFailure::Other,
+            };
+            let failed = id.and_then(|id| state.queue().receive_failed(id, cause, &reason));
             if let Some(view) = failed {
                 emit_rows(app, &[view]);
             }

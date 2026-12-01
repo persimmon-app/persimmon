@@ -26,8 +26,9 @@ export type RowState =
   | { state: "failed"; error: Shown }
   | { state: "cancelled" }
   /** A file still being handed over; `photos` when Photos is handing it
-   * over, `slow` once it has taken a while (for Photos, iCloud). */
-  | { state: "receiving"; slow: boolean; photos: boolean };
+   * over, `slow` once it has taken a while (for Photos, iCloud), `armed`
+   * when it runs as it arrives. */
+  | { state: "receiving"; slow: boolean; photos: boolean; armed: boolean };
 
 export type RowView = {
   id: RowId;
@@ -44,7 +45,7 @@ export type RowView = {
   quality: Quality | null;
   /** Waiting for a format to be picked (a promised file that can't become
    * the wheel's pick); Start leaves it until then. */
-  held?: boolean;
+  held: boolean;
   rev: number;
 } & RowState;
 

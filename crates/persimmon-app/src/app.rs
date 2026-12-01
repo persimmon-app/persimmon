@@ -282,9 +282,10 @@ fn queue_rows(state: State<'_, AppState>) -> Vec<RowView> {
 }
 
 #[tauri::command]
-fn start(state: State<'_, AppState>) {
-    // Files still coming from Photos run when they arrive.
-    state.queue().start_requested();
+fn start(app: AppHandle, state: State<'_, AppState>) {
+    // Files still coming from Photos run when they arrive; their rows say so.
+    let armed = state.queue().start_requested();
+    emit_rows(&app, &armed);
     state.runner.start();
 }
 

@@ -30,7 +30,7 @@ describe("the dev mock", () => {
     expect(receiving.some((r) => !r.photos)).toBe(true);
     expect(rows.some((r) => r.state === "failed" && r.error.reason.includes("disk is full"))).toBe(true);
     expect(rows.some((r) => r.state === "cancelled" && r.name.endsWith(".HEIC"))).toBe(true);
-    expect(rows.some((r) => r.state === "queued" && (r.note ?? "").startsWith("song.mp3 can't become JPEG"))).toBe(true);
+    expect(rows.some((r) => r.state === "queued" && r.held && (r.note ?? "").startsWith("song.mp3 can’t become JPEG"))).toBe(true);
   });
 
   it("receiving-only has nothing but receiving rows", () => {

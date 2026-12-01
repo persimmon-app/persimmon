@@ -43,8 +43,58 @@ pub enum PromiseEvent {
     },
     /// It's complete at `path`.
     Arrived { item: u64, path: PathBuf },
-    /// It couldn't be written; the system's words.
-    Failed { item: u64, reason: String },
+    /// It couldn't be written; the system's words, and what kind of
+    /// failure it was, so the app can say it in its own (UI-46).
+    Failed {
+        item: u64,
+        reason: String,
+        cause: ReceiveCause,
+    },
+}
+
+/// Why a promised file didn't arrive, as far as the app needs to know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiveCause {
+    /// The disk is full.
+    NoSpace,
+    /// The network, or iCloud, didn't deliver it.
+    Network,
+    /// Anything else; the system's words say what.
+    Other,
+}
+
+/// The cause an error's domain and code mean.
+pub fn cause_of(domain: &str, code: isize) -> ReceiveCause {
+    match (domain, code) {
+        // NSFileWriteOutOfSpaceError; ENOSPC.
+        ("NSCocoaErrorDomain", 640) | ("NSPOSIXErrorDomain", 28) => ReceiveCause::NoSpace,
+        ("NSURLErrorDomain", _) => ReceiveCause::Network,
+        // NSUbiquitousFileUnavailableError … NSUbiquitousFileUbiquityServerNotAvailable.
+        ("NSCocoaErrorDomain", 4353..=4355) => ReceiveCause::Network,
+        _ => ReceiveCause::Other,
+    }
+}
+
+/// The cause of a failure to make the staging folder.
+pub fn io_cause(e: &std::io::Error) -> ReceiveCause {
+    match e.raw_os_error() {
+        Some(28) => ReceiveCause::NoSpace,
+        _ => ReceiveCause::Other,
+    }
+}
+
+/// The cause of a system error: its own, or failing that the first one
+/// underneath that says more (Photos wraps the file system's errors).
+fn error_cause(e: &NSError) -> ReceiveCause {
+    let own = cause_of(&e.domain().to_string(), e.code());
+    if own != ReceiveCause::Other {
+        return own;
+    }
+    e.underlyingErrors()
+        .iter()
+        .map(|u| error_cause(&u))
+        .find(|c| *c != ReceiveCause::Other)
+        .unwrap_or(ReceiveCause::Other)
 }
 
 type Sink = Arc<dyn Fn(PromiseEvent) + Send + Sync>;
@@ -178,6 +228,7 @@ impl Overlay {
                     (ivars.sink)(PromiseEvent::Failed {
                         item,
                         reason: e.to_string(),
+                        cause: io_cause(&e),
                     });
                     continue;
                 }
@@ -194,6 +245,7 @@ impl Overlay {
                     (Some(e), _) => PromiseEvent::Failed {
                         item,
                         reason: e.localizedDescription().to_string(),
+                        cause: error_cause(e),
                     },
                     (None, Some(path)) => PromiseEvent::Arrived {
                         item,
@@ -202,6 +254,7 @@ impl Overlay {
                     (None, None) => PromiseEvent::Failed {
                         item,
                         reason: "the file didn't arrive".into(),
+                        cause: ReceiveCause::Other,
                     },
                 };
                 sink(event);
@@ -276,6 +329,24 @@ mod point_tests {
     fn a_promise_with_no_name_yet_has_none() {
         let receiver = NSFilePromiseReceiver::new();
         assert_eq!(first_name(&receiver), None);
+    }
+
+    #[test]
+    fn causes_come_from_the_error() {
+        assert_eq!(cause_of("NSCocoaErrorDomain", 640), ReceiveCause::NoSpace);
+        assert_eq!(cause_of("NSPOSIXErrorDomain", 28), ReceiveCause::NoSpace);
+        assert_eq!(cause_of("NSURLErrorDomain", -1009), ReceiveCause::Network);
+        assert_eq!(cause_of("NSCocoaErrorDomain", 4355), ReceiveCause::Network);
+        assert_eq!(cause_of("NSCocoaErrorDomain", 4), ReceiveCause::Other);
+        assert_eq!(cause_of("PHPhotosErrorDomain", 3164), ReceiveCause::Other);
+        assert_eq!(
+            io_cause(&std::io::Error::from_raw_os_error(28)),
+            ReceiveCause::NoSpace
+        );
+        assert_eq!(
+            io_cause(&std::io::Error::from_raw_os_error(13)),
+            ReceiveCause::Other
+        );
     }
 
     #[test]

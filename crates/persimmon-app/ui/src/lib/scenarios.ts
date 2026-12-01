@@ -35,7 +35,7 @@ const ENGINES: EnginesView = {
 
 let nextId = 1;
 const base = (name: string, over: Partial<RowView>): RowView => ({
-  id: nextId++, rev: 1, note: null, quality: null, inputs: [`/Users/me/Pictures/${name}`], path: `/Users/me/Pictures/${name}`, name,
+  id: nextId++, rev: 1, note: null, quality: null, held: false, inputs: [`/Users/me/Pictures/${name}`], path: `/Users/me/Pictures/${name}`, name,
   from: null, to: null, op: "convert", size: 1_000_000, output: null, state: "queued", ...over,
 } as RowView);
 
@@ -52,15 +52,15 @@ const DEFAULT_ROWS = (): RowView[] => [
 ];
 
 const receivingRow = (name: string, slow: boolean, photos: boolean): RowView =>
-  base(name, { inputs: [], path: "", to: "jpeg", size: 0, state: "receiving", slow, photos } as Partial<RowView>);
+  base(name, { inputs: [], path: "", to: "jpeg", size: 0, state: "receiving", slow, photos, armed: false } as Partial<RowView>);
 
 const RECEIVING_ROWS = (): RowView[] => [
   receivingRow("IMG_4821.HEIC", false, true),
   receivingRow("IMG_0233.HEIC", true, true),
   receivingRow("Invoice.pdf", false, false),
-  base("IMG_0901.HEIC", { inputs: [], path: "", to: "jpeg", state: "failed", error: { code: "OUTPUT_NOT_WRITABLE", file: null, reason: "The disk is full", fix: "Free some space, then Retry." } } as Partial<RowView>),
+  base("IMG_0901.HEIC", { inputs: [], path: "", to: "jpeg", state: "failed", error: { code: "OUTPUT_NOT_WRITABLE", file: null, reason: "The disk is full", fix: "Free some space, then drag it in again." } } as Partial<RowView>),
   base("IMG_0902.HEIC", { inputs: [], path: "", to: "jpeg", state: "cancelled" }),
-  base("song.mp3", { inputs: ["/Users/me/Library/Caches/Persimmon/promised/1-1/song.mp3"], path: "/Users/me/Library/Caches/Persimmon/promised/1-1/song.mp3", from: "mp3", to: "wav", note: "song.mp3 can't become JPEG — pick a format, then Start." }),
+  base("song.mp3", { inputs: ["/Users/me/Library/Caches/Persimmon/promised/1-1/song.mp3"], path: "/Users/me/Library/Caches/Persimmon/promised/1-1/song.mp3", from: "mp3", to: "wav", held: true, note: "song.mp3 can’t become JPEG — pick a format, then Start." }),
   base("IMG_4790.HEIC", { from: "heic", to: "jpeg", output: "/Users/me/Downloads/Persimmon/IMG_4790.jpg", note: "Saved to ~/Downloads/Persimmon — the original is in Photos", state: "done", outputSize: 1_100_000 } as Partial<RowView>),
 ];
 

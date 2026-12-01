@@ -4,7 +4,7 @@ import { rowToCancel, upsert, without } from "./rows";
 import type { RowView } from "./types";
 
 const r = (id: number, rev: number, state = "queued") =>
-  ({ id, rev, path: "", inputs: [], name: `${id}`, from: null, to: null, op: "convert", size: 0, output: null, note: null, quality: null, state }) as RowView;
+  ({ id, rev, path: "", inputs: [], name: `${id}`, from: null, to: null, op: "convert", size: 0, output: null, note: null, quality: null, held: false, state }) as RowView;
 
 describe("rows", () => {
   it("adds a new row at the end", () => {

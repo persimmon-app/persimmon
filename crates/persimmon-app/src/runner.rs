@@ -131,9 +131,9 @@ impl Runner {
         self.inner.wake.notify_all();
     }
 
-    /// Start from the main window: held rows run too.
+    /// Start from the main window. A held row waits until a format is
+    /// picked for it, which releases it (the Receiving rows artboard).
     pub fn start(&self) {
-        lock(&self.inner.queue).release_held();
         self.start_from(Source::Window);
     }
 
@@ -1042,7 +1042,7 @@ mod tests {
         /// the wheel's own start, and the drain that's under way; Start
         /// from the window runs it.
         #[test]
-        fn a_held_promise_waits_until_start() {
+        fn start_leaves_a_held_row_until_a_format_is_picked() {
             let d = Dir::new("several-held");
             let out = d.0.join("out");
             let (q, r, _gate) = gated(
@@ -1092,7 +1092,15 @@ mod tests {
             std::thread::sleep(Duration::from_millis(300));
             assert_eq!(state(&q, song), RowState::Queued, "the held row ran");
             r.start();
-            wait("the song, once started", 5, || {
+            std::thread::sleep(Duration::from_millis(300));
+            assert_eq!(state(&q, song), RowState::Queued, "Start ran the held row");
+            {
+                let mut q = q.lock().unwrap();
+                let to = q.targets(&[song])[0];
+                q.set_target(&[song], to);
+            }
+            r.start();
+            wait("the song, once a format is picked and started", 5, || {
                 matches!(state(&q, song), RowState::Done { .. })
             });
         }
