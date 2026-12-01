@@ -18,6 +18,7 @@ const h = vi.hoisted(() => {
       r(3, "c.png", { state: "failed", error: { code: "CORRUPT_INPUT", file: "/x/c.png", reason: "it's damaged", fix: "Remove this file from the queue." } }),
     ],
     handlers: {} as Record<string, (x: unknown) => void>,
+    calls: [] as unknown[][],
   };
 });
 
@@ -26,11 +27,14 @@ vi.mock("../lib/ipc", () => {
   const empty = () => Promise.resolve([]);
   return {
     queueRows: () => Promise.resolve(h.rows), getSettings: () => Promise.resolve(null), presets: empty,
-    history: empty, targets: empty, onHistory: listen("history"), onHistoryCleared: listen("cleared"),
+    history: empty, onHistory: listen("history"), onHistoryCleared: listen("cleared"),
     onPresets: listen("presets"), onUndoReport: listen("undo"), onRow: listen("row"),
     onConfirmQuit: listen("quit"), onSettings: listen("settings"), onQueueNote: listen("note"),
     watchRules: empty, notifications: () => Promise.resolve("allowed"), onWatch: listen("watch"),
     onShowBatch: listen("show-batch"),
+    clearFinished: (ids: number[]) => { h.calls.push(["clearFinished", ids]); return Promise.resolve(ids.filter((id) => id === 4)); },
+    cancelAll: () => { h.calls.push(["cancelAll"]); return Promise.resolve(1); },
+    targets: (ids: number[]) => { h.calls.push(["targets", ids]); return Promise.resolve([]); },
   };
 });
 vi.mock("@tauri-apps/api/webview", () => ({
@@ -87,5 +91,45 @@ describe("the queue grid", () => {
     g.blur();
     await tick();
     expect(document.getElementById("row-2")!.querySelector(".row")!.classList.contains("focused")).toBe(false);
+  });
+
+  it("the queue's new shortcuts", async () => {
+    const g = await grid();
+    h.calls.length = 0;
+    h.handlers.row({ ...(h.rows[0] as object), rev: 2, state: "done", outputSize: 1 });
+    await tick();
+    await fireEvent.keyDown(g, { key: "K", code: "KeyK", metaKey: true, shiftKey: true });
+    expect(h.calls.find((c) => c[0] === "clearFinished")?.[1]).toEqual([1]);
+    expect(h.calls.some((c) => c[0] === "clearFinished")).toBe(true);
+    await fireEvent.keyDown(g, { key: "≥", code: "Period", metaKey: true, altKey: true });
+    expect(h.calls.some((c) => c[0] === "cancelAll")).toBe(true);
+  });
+
+  it("a filter narrows what the toolbar acts on", async () => {
+    const many = Array.from({ length: 22 }, (_, i) => ({
+      id: 100 + i, rev: 1, path: `/x/f${i}.${i % 2 ? "png" : "wav"}`, inputs: [`/x/f${i}`], name: `f${i}.${i % 2 ? "png" : "wav"}`,
+      from: "png", to: "jpeg", op: "convert", size: 1, output: null, note: null, preset: null, quality: null, held: false, state: "queued",
+    }));
+    const saved = h.rows;
+    h.rows = many;
+    try {
+      const g = await grid();
+      const field = screen.getByRole("searchbox", { name: "Filter queue" });
+      await fireEvent.input(field, { target: { value: "png" } });
+      expect(screen.getAllByRole("row")).toHaveLength(11);
+      await fireEvent.keyDown(g, { key: "a", metaKey: true });
+      await tick();
+      expect(screen.getAllByRole("row").every((r) => r.getAttribute("aria-selected") === "true")).toBe(true);
+      const last = h.calls.filter((c) => c[0] === "targets").pop()!;
+      expect((last[1] as number[]).length).toBe(11);
+      // A selected row the filter hides leaves the selection.
+      await fireEvent.input(field, { target: { value: "f1" } });
+      await fireEvent.input(field, { target: { value: "" } });
+      await tick();
+      const selected = screen.getAllByRole("row").filter((r) => r.getAttribute("aria-selected") === "true");
+      expect(selected.map((r) => r.getAttribute("aria-label")?.split(",")[0])).toEqual(["f1.png", "f11.png", "f13.png", "f15.png", "f17.png", "f19.png"]);
+    } finally {
+      h.rows = saved;
+    }
   });
 });

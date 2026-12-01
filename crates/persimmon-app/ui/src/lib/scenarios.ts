@@ -7,7 +7,7 @@ import type { BatchView, EnginesView, FixAction, NotificationsState, PresetView,
 import { NOW, batch, presets, view } from "../test/fixtures";
 
 export type ScenarioName =
-  | "default" | "receiving" | "receiving-states" | "receiving-only" | "first-run" | "upgrade-tip" | "many-errors" | "watch" | "history-phase3"
+  | "default" | "long-queue" | "receiving" | "receiving-states" | "receiving-only" | "first-run" | "upgrade-tip" | "many-errors" | "watch" | "history-phase3"
   | "finder-on" | "finder-off" | "engines-none" | "engines-hw" | "ffmpeg-missing";
 
 export interface Scenario {
@@ -75,6 +75,15 @@ const RECEIVING_STATES = (): RowView[] => [
   base("IMG_0902.HEIC", { inputs: [], path: "", to: "jpeg", size: 0, state: "cancelled" }),
 ];
 
+/** Past the filter's threshold: 25 rows, some finished, one running. */
+const LONG_ROWS = (): RowView[] =>
+  Array.from({ length: 25 }, (_, i) => {
+    const name = i % 3 === 0 ? `IMG_${4800 + i}.HEIC` : i % 3 === 1 ? `scan-${i}.png` : `clip-${i}.mov`;
+    const [from, to] = i % 3 === 0 ? ["heic", "jpeg"] : i % 3 === 1 ? ["png", "webp"] : ["mov", "mp4"];
+    const state = i < 6 ? { state: "done", outputSize: 400_000 } : i === 6 ? { state: "running", fraction: 0.3 } : { state: "queued" };
+    return base(name, { from, to, size: 2_000_000 + i * 10_000, ...state } as Partial<RowView>);
+  });
+
 const CODES = ["INTERNAL", "USAGE", "UNSUPPORTED_INPUT", "BACKEND_MISSING", "CORRUPT_INPUT", "OUTPUT_NOT_WRITABLE", "INPUT_NOT_FOUND", "UNSUPPORTED_CONVERSION", "OUTPUT_EXISTS", "CANCELLED"] as const;
 const FIXES: Record<(typeof CODES)[number], string | null> = {
   INTERNAL: "Report this, with the file if you can.", USAGE: null, UNSUPPORTED_INPUT: "Pick another format.",
@@ -130,7 +139,7 @@ const WHEELS: Record<string, WheelShow> = {
   mail: { formats: ["jpeg", "png", "webp", "heic", "tiff", "avif"], labels: ["JPEG", "PNG", "WebP", "HEIC", "TIFF", "AVIF"], hub: "1 FILE" },
 };
 
-const NAMES: ScenarioName[] = ["default", "receiving", "receiving-states", "receiving-only", "first-run", "upgrade-tip", "many-errors", "watch", "history-phase3", "finder-on", "finder-off", "engines-none", "engines-hw", "ffmpeg-missing"];
+const NAMES: ScenarioName[] = ["default", "long-queue", "receiving", "receiving-states", "receiving-only", "first-run", "upgrade-tip", "many-errors", "watch", "history-phase3", "finder-on", "finder-off", "engines-none", "engines-hw", "ffmpeg-missing"];
 
 /** The scenario a page's `location.search` names; anything unknown is the default. */
 export function scenario(search: string): Scenario {
@@ -145,6 +154,7 @@ export function scenario(search: string): Scenario {
   };
   switch (name) {
     case "receiving": s.rows = RECEIVING_ROWS(); break;
+    case "long-queue": s.rows = LONG_ROWS(); break;
     case "receiving-states": s.rows = RECEIVING_STATES(); break;
     case "receiving-only": s.rows = RECEIVING_ROWS().filter((r) => r.state === "receiving"); break;
     case "first-run": s.rows = []; s.settings = { ...SETTINGS, newInstall: true, firstRunSeen: false, wheelTipSeen: false }; break;

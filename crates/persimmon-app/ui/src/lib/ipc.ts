@@ -10,6 +10,10 @@ export const setTarget = (ids: RowId[], to: FormatId) => invoke<SetTarget>("set_
 export const targets = (ids: RowId[]) => invoke<FormatId[]>("targets", { ids });
 export const setQuality = (ids: RowId[], quality: Quality) => invoke<RowView[]>("set_quality", { ids, quality });
 export const removeRows = (ids: RowId[]) => invoke<RowId[]>("remove_rows", { ids });
+/** Remove the done, already-small and cancelled rows among `ids`; the ids that went. */
+export const clearFinished = (ids: RowId[]) => invoke<RowId[]>("clear_finished", { ids });
+/** Cancel every running row and every file still coming; how many. */
+export const cancelAll = () => invoke<number>("cancel_all");
 export const queueRows = () => invoke<RowView[]>("queue_rows");
 export const start = () => invoke<void>("start");
 export const cancelRow = (id: RowId) => invoke<boolean>("cancel_row", { id });

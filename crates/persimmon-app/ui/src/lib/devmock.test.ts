@@ -14,7 +14,7 @@ describe("the dev mock", () => {
 
   it("every command the app invokes is mocked", () => {
     const missing = invoked().filter((c) => !mockedCommands().includes(c));
-    expect(invoked().length).toBe(57);
+    expect(invoked().length).toBe(59);
     expect(missing).toEqual([]);
   });
 

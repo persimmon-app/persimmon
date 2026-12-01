@@ -200,6 +200,11 @@
   .status .word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .status.held { color: var(--accent-text); }
   .to { display: flex; }
+  /* At the window's narrowest the sizes give way, so a row keeps its name. */
+  @container queue (max-width: 600px) {
+    .row { grid-template-columns: 46px auto 46px 1fr minmax(104px, max-content) 64px; gap: var(--space-2); padding: 13px var(--space-3); }
+    .sizes { display: none; }
+  }
   /* Until the file is here, nothing is known about where it goes. */
   .row.receiving .arrow, .row.receiving .to { visibility: hidden; }
   .pct { font-family: var(--font-data); color: var(--accent-text); }

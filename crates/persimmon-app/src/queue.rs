@@ -544,6 +544,24 @@ impl Queue {
         removed
     }
 
+    /// Remove the done, already-small and cancelled rows among `ids`; failed
+    /// rows stay, since they need action (UI-21). Returns the ids removed.
+    pub fn clear_finished(&mut self, ids: &[RowId]) -> Vec<RowId> {
+        let finished: Vec<RowId> = self
+            .rows
+            .iter()
+            .filter(|r| {
+                ids.contains(&r.id)
+                    && matches!(
+                        r.state,
+                        RowState::Done { .. } | RowState::NotSmaller | RowState::Cancelled
+                    )
+            })
+            .map(|r| r.id)
+            .collect();
+        self.remove(&finished)
+    }
+
     /// The staging folders of rows removed since last asked, to delete.
     pub fn take_staged_removed(&mut self) -> Vec<PathBuf> {
         std::mem::take(&mut self.staged_removed)
@@ -1478,6 +1496,71 @@ mod tests {
             panic!()
         };
         *view
+    }
+
+    #[test]
+    fn clear_finished_keeps_failed_queued_and_running_rows() {
+        let d = Dir::new("clear-finished");
+        let mut q = queue();
+        let ids: Vec<RowId> = q
+            .add(
+                &[
+                    d.put("a.png", &PNG_1X1),
+                    d.put("b.png", &PNG_1X1),
+                    d.put("c.png", &PNG_1X1),
+                    d.put("e.png", &PNG_1X1),
+                    d.put("f.png", &PNG_1X1),
+                ],
+                QueueMode::Convert,
+            )
+            .iter()
+            .map(|r| r.id)
+            .collect();
+        q.update(
+            ids[0],
+            RowState::Done {
+                output: d.0.join("a.jpg"),
+                output_size: Some(1),
+                note: None,
+            },
+        );
+        q.update(ids[1], RowState::Cancelled);
+        q.update(
+            ids[2],
+            RowState::Failed {
+                error: app_error(ErrorCode::CorruptInput, Path::new("c.png"), "r", None),
+            },
+        );
+        q.update(ids[3], RowState::Running { fraction: None });
+        let small = q.add(&[d.put("g.png", &PNG_1X1)], QueueMode::Compress)[0].id;
+        q.update(small, RowState::NotSmaller);
+        let mut all = ids.clone();
+        all.push(small);
+        assert_eq!(q.clear_finished(&all), vec![ids[0], ids[1], small]);
+        let left: Vec<RowId> = q.rows().iter().map(|r| r.id).collect();
+        assert_eq!(left, vec![ids[2], ids[3], ids[4]]);
+    }
+
+    #[test]
+    fn clear_finished_removes_a_staged_folder_with_its_row() {
+        let d = Dir::new("clear-staged");
+        let mut q = photos_queue(&d.0.join("out"));
+        let a = q.add_receiving("IMG.HEIC", &convert(), false, true, None);
+        let p = land(&d, "1-1", "IMG.png");
+        q.received(a.id, &p);
+        q.update(
+            a.id,
+            RowState::Done {
+                output: d.0.join("out").join("IMG.jpg"),
+                output_size: Some(1),
+                note: None,
+            },
+        );
+        assert_eq!(q.clear_finished(&[a.id]), vec![a.id]);
+        assert_eq!(
+            q.take_staged_removed(),
+            vec![p.parent().unwrap().to_path_buf()]
+        );
     }
 
     #[test]

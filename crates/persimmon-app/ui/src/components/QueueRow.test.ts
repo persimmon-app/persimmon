@@ -279,4 +279,10 @@ describe("QueueRow", () => {
     show(row({ state: "done", outputSize: 3, note: "Saved to ~/x — the original is in Photos" }));
     expect(screen.getByRole("row", { name: "a.png, done: Saved to ~/x — the original is in Photos" })).toBeTruthy();
   });
+
+  it("at the window's narrowest a row keeps its name", () => {
+    const narrow = source.slice(source.indexOf("@container queue (max-width: 600px)"));
+    expect(narrow).toContain(".sizes { display: none; }");
+    expect(narrow.slice(0, narrow.indexOf(".sizes"))).toContain("1fr minmax(104px, max-content) 64px");
+  });
 });

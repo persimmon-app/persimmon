@@ -19,6 +19,8 @@
   import * as ipc from "./lib/ipc";
   import { appliedMessage, cantBecomeMessage, modeChangeMessage, noteMessage, plural, size } from "./lib/format";
   import { controlFor, primary } from "./lib/toolbar";
+  import { FILTER_FROM, shown } from "./lib/filter";
+  import QueueBar from "./components/QueueBar.svelte";
   import { MessageSlot } from "./lib/messages.svelte";
   import { lastUndoable as newestUndoable, undoMessage } from "./lib/undo";
   import { clicked, moved } from "./lib/selection";
@@ -58,8 +60,16 @@
   /** Whether the newest batch can still be undone, for the status bar. */
   let lastUndoable = $state(false);
 
-  /** The rows the toolbar acts on: the selection, else every row. */
-  const scope = $derived(selected.length ? selected : rows.map((r) => r.id));
+  /** The filter past twenty rows (UI-21): what's shown is what's acted on. */
+  let filter = $state("");
+  const visible = $derived(shown(rows, filter));
+  // A selected row the filter hides leaves the selection.
+  $effect(() => {
+    const ids = new Set(visible.map((r) => r.id));
+    if (selected.some((id) => !ids.has(id))) selected = selected.filter((id) => ids.has(id));
+  });
+  /** The rows the toolbar acts on: the selection, else every row shown. */
+  const scope = $derived(selected.length ? selected : visible.map((r) => r.id));
   /** The toolbar's control for those rows' job, and what Start will do (D3). */
   const control = $derived(controlFor(rows, scope, mode));
   const start = $derived(primary(rows, mode));
@@ -178,6 +188,21 @@
     if (result.skipped) messages.show({ kind: "note", text: cantBecomeMessage(result.skipped, to) });
   }
 
+  /** Done, already small and cancelled rows among those shown go; failed
+   * ones stay, since they need action. */
+  async function clearFinished() {
+    const ids = visible.filter((r) => FINISHED.includes(r.state)).map((r) => r.id);
+    if (!ids.length) return;
+    const gone = await ipc.clearFinished(ids);
+    rows = without(rows, gone);
+    selected = selected.filter((id) => !gone.includes(id));
+  }
+
+  async function cancelAll() {
+    const n = await ipc.cancelAll();
+    if (n) messages.show({ kind: "confirmation", text: `Cancelled ${plural(n, "file")}` });
+  }
+
   async function setQuality(q: Quality) {
     (await ipc.setQuality($state.snapshot(scope), q)).forEach(upsert);
   }
@@ -195,7 +220,7 @@
   let keyboard = $state(false);
   const ringOn = (id: RowId) => gridFocus && keyboard && anchor === id;
   function select(id: RowId, mode: "replace" | "range" | "toggle") {
-    ({ selected, anchor } = clicked(rows.map((r) => r.id), { selected, anchor }, id, mode));
+    ({ selected, anchor } = clicked(visible.map((r) => r.id), { selected, anchor }, id, mode));
     // Back to the grid, even from a row's button: VoiceOver follows the
     // grid's active row only while the grid has focus.
     grid?.focus();
@@ -213,10 +238,13 @@
   }
 
   function move(by: number, extend: boolean) {
-    ({ selected, anchor } = moved(rows.map((r) => r.id), { selected, anchor }, by, extend));
+    ({ selected, anchor } = moved(visible.map((r) => r.id), { selected, anchor }, by, extend));
   }
 
   const chosen = () => rows.filter((r) => selected.includes(r.id));
+  const FINISHED: RowView["state"][] = ["done", "notSmaller", "cancelled"];
+  const canClear = $derived(visible.some((r) => FINISHED.includes(r.state)));
+  const canCancel = $derived(rows.some((r) => r.state === "running" || r.state === "receiving"));
 
   function onKey(e: KeyboardEvent) {
     if (!queueOwnsKey(e, confirmQuit)) return;
@@ -232,7 +260,9 @@
     else if (view !== "queue" && e.key === "Escape" && !editor) { view = "queue"; }
     else if (cmd && e.key === "o") { e.preventDefault(); if (!e.repeat) pick(); }
     else if (cmd && e.key === "Enter") { e.preventDefault(); if (start.enabled) ipc.start(); }
-    else if (cmd && e.key === "a") { e.preventDefault(); selected = rows.map((r) => r.id); }
+    else if (cmd && e.key === "a") { e.preventDefault(); selected = visible.map((r) => r.id); }
+    else if (cmd && e.shiftKey && e.code === "KeyK") { e.preventDefault(); clearFinished(); }
+    else if (cmd && e.altKey && e.code === "Period") { e.preventDefault(); cancelAll(); }
     else if (cmd && e.key === ".") { e.preventDefault(); const r = rowToCancel(rows, anchor); if (r) ipc.cancelRow(r.id); }
     else if (cmd && e.shiftKey && e.key.toLowerCase() === "r") { e.preventDefault(); chosen().filter((r) => r.state === "done").forEach((r) => reveal(ipc.revealRow(r.id))); }
     else if (cmd && e.key === "r") { e.preventDefault(); chosen().filter((r) => (r.state === "failed" || r.state === "cancelled") && r.inputs.length > 0).forEach((r) => ipc.retryRow(r.id)); }
@@ -316,12 +346,14 @@
       <!-- A grid, not a listbox: rows hold buttons, which an option can't.
            It keeps focus and points at the active row, so VoiceOver reads
            each row the arrow keys reach. -->
+      <QueueBar {filter} showFilter={rows.length > FILTER_FROM} {canClear} {canCancel}
+        onFilter={(t) => (filter = t)} onClear={clearFinished} onCancelAll={cancelAll} />
       <div class="queue" role="grid" aria-label="Queue" aria-multiselectable="true" tabindex="0" bind:this={grid}
         aria-activedescendant={anchor !== null && rows.some((r) => r.id === anchor) ? `row-${anchor}` : undefined}
         onclick={(e) => { if (e.target === e.currentTarget) { selected = []; anchor = null; } }}
         onfocusin={() => (gridFocus = true)} onfocusout={() => (gridFocus = false)}
         onkeydown={() => {}}>
-        {#each rows as row (row.id)}
+        {#each visible as row (row.id)}
           {#if row.op === "merge"}
             <CombineRow {row} selected={selected.includes(row.id)} active={anchor === row.id} focused={ringOn(row.id)}
               onSelect={(id, e) => select(id, e.shiftKey ? "range" : e.metaKey ? "toggle" : "replace")}
@@ -350,7 +382,7 @@
 <style>
   .window { height: 100vh; display: flex; }
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .queue { flex: 1; overflow-y: auto; }
+  .queue { flex: 1; overflow-y: auto; container: queue / inline-size; }
   /* The active row draws the ring; with none yet, the grid does. */
   .queue:focus { outline: none; }
   .queue:focus-visible:not([aria-activedescendant]) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }

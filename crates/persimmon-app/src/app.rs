@@ -299,6 +299,25 @@ fn cancel_row(app: AppHandle, state: State<'_, AppState>, id: RowId) -> bool {
     state.runner.cancel(id)
 }
 
+/// Remove the finished rows among `ids` (UI-21); the ids that went.
+#[tauri::command]
+fn clear_finished(state: State<'_, AppState>, ids: Vec<RowId>) -> Vec<RowId> {
+    let (removed, staged) = {
+        let mut queue = state.queue();
+        (queue.clear_finished(&ids), queue.take_staged_removed())
+    };
+    for folder in staged {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+    removed
+}
+
+/// Cancel everything running or still coming (UI-21); how many.
+#[tauri::command]
+fn cancel_all(state: State<'_, AppState>) -> usize {
+    state.runner.cancel_all()
+}
+
 #[tauri::command]
 fn retry_row(state: State<'_, AppState>, id: RowId) -> Option<RowView> {
     state.runner.retry(id)
@@ -1103,6 +1122,8 @@ pub fn run() {
             open_help,
             targets,
             remove_rows,
+            clear_finished,
+            cancel_all,
             reorder_input,
             remove_input,
             queue_rows,

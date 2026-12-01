@@ -137,6 +137,31 @@ impl Runner {
         self.start_from(Source::Window);
     }
 
+    /// Cancel every running row and every file still coming (UI-21); a file
+    /// that arrives afterwards is dropped. How many were cancelled.
+    pub fn cancel_all(&self) -> usize {
+        let (running, coming): (Vec<RowId>, Vec<RowView>) = {
+            let mut queue = lock(&self.inner.queue);
+            let rows = queue.rows();
+            let running = rows
+                .iter()
+                .filter(|r| matches!(r.state, RowState::Running { .. }))
+                .map(|r| r.id)
+                .collect();
+            let coming = rows
+                .iter()
+                .filter(|r| matches!(r.state, RowState::Receiving { .. }))
+                .filter_map(|r| queue.cancel_receiving(r.id))
+                .collect();
+            (running, coming)
+        };
+        let n = coming.len();
+        for v in coming {
+            (self.inner.sink)(v);
+        }
+        n + running.into_iter().filter(|id| self.cancel(*id)).count()
+    }
+
     /// Cancel row `id`: a running one stops mid-file where the backend
     /// can; a queued one is marked cancelled. False if it's neither.
     pub fn cancel(&self, id: RowId) -> bool {
@@ -1037,6 +1062,32 @@ mod tests {
         }
 
         const TWO: Limits = Limits { total: 2, media: 1 };
+
+        #[test]
+        fn cancel_all_cancels_running_and_receiving_rows() {
+            let d = Dir::new("several-cancel-all");
+            let (q, r, gate) = gated(TWO, Default::default());
+            let held = add(&q, &[d.put("hold-a.png", &PNG_1X1)])[0];
+            let coming = q.lock().unwrap().add_receiving(
+                "IMG.HEIC",
+                &crate::queue::Recipe::Mode(QueueMode::Convert),
+                false,
+                true,
+                None,
+            );
+            r.start();
+            wait("a row running", 5, || gate.now.load(Ordering::SeqCst) == 1);
+            assert_eq!(r.cancel_all(), 2);
+            wait("the running row cancelled", 5, || {
+                state(&q, held) == RowState::Cancelled
+            });
+            assert_eq!(state(&q, coming.id), RowState::Cancelled);
+            let late = d.put("IMG.png", &PNG_1X1);
+            assert!(matches!(
+                q.lock().unwrap().received(coming.id, &late),
+                crate::queue::Received::Dropped
+            ));
+        }
 
         /// A promised file that can't become the wheel's pick waits through
         /// the wheel's own start, and the drain that's under way; Start
