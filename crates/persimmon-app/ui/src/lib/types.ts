@@ -38,6 +38,9 @@ export type RowView = {
   note: string | null;
   /** A Compress row's quality; null for any other job. */
   quality: Quality | null;
+  /** Waiting for a format to be picked (a promised file that can't become
+   * the wheel's pick); Start leaves it until then. */
+  held?: boolean;
   rev: number;
 } & RowState;
 

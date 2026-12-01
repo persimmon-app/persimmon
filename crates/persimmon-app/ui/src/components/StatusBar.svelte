@@ -30,7 +30,7 @@
   {#if rows.length === 0}
     <span>Queue empty</span>
   {:else}
-    {#each parts as p, i (p.word)}{#if i > 0}<span class="sep">{" · "}</span>{/if}<span class={p.cls}>{p.n} {p.word}</span>{/each}
+    <span class="counts" title={parts.map((p) => `${p.n} ${p.word}`).join(" · ")}>{#each parts as p, i (p.word)}{#if i > 0}{" · "}{/if}<span class={p.cls}>{p.n} {p.word}</span>{/each}</span>
   {/if}
   {#if message}
     {#key message}
@@ -59,10 +59,11 @@
     padding: 0 var(--space-4); border-top: 1px solid var(--line); background: var(--surface);
     font-size: var(--text-meta); color: var(--muted);
   }
-  .sep { margin: 0 calc(-1 * var(--space-2)); }
   .running { color: var(--accent-text); }
   .failed { color: var(--error-text); }
   .status > span { white-space: nowrap; }
+  /* At the window's narrowest the counts give way, never the buttons. */
+  .counts { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .message { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; color: var(--text); }
   .message .text { overflow: hidden; text-overflow: ellipsis; }
   .message.warning { color: var(--error-text); }

@@ -17,12 +17,13 @@
   import RuleEditor from "./components/RuleEditor.svelte";
   import { midnight } from "./lib/watch";
   import * as ipc from "./lib/ipc";
-  import { appliedMessage, cantBecomeMessage, noteMessage, plural } from "./lib/format";
+  import { appliedMessage, cantBecomeMessage, noteMessage, plural, size } from "./lib/format";
+  import { controlFor, primary } from "./lib/toolbar";
   import { MessageSlot } from "./lib/messages.svelte";
   import { lastUndoable as newestUndoable, undoMessage } from "./lib/undo";
   import { clicked, moved } from "./lib/selection";
   import { queueOwnsKey } from "./lib/keys";
-  import type { BatchView, FormatId, HistoryFilter, NotificationsState, PresetView, QueueMode, Rule, RowId, RowView, RuleDraftView, RuleView, SettingsView, Shown, UndoReport } from "./lib/types";
+  import type { BatchView, FormatId, HistoryFilter, Quality, NotificationsState, PresetView, QueueMode, Rule, RowId, RowView, RuleDraftView, RuleView, SettingsView, Shown, UndoReport } from "./lib/types";
 
   let rows: RowView[] = $state([]);
   let selected: RowId[] = $state([]);
@@ -60,12 +61,12 @@
 
   /** The rows the toolbar acts on: the selection, else every row. */
   const scope = $derived(selected.length ? selected : rows.map((r) => r.id));
-  const current = $derived.by(() => {
-    const tos = new Set(rows.filter((r) => scope.includes(r.id) && r.op === "convert").map((r) => r.to));
-    return tos.size === 1 ? ([...tos][0] ?? null) : null;
-  });
-  const canStart = $derived(rows.some((r) => r.state === "queued"));
-  const totalBytes = $derived(rows.reduce((n, r) => n + r.size, 0));
+  /** The toolbar's control for those rows' job, and what Start will do (D3). */
+  const control = $derived(controlFor(rows, scope, mode));
+  const start = $derived(primary(rows, mode));
+  /** Files still coming have no size yet: the total leaves them out (UI-33). */
+  const arrived = $derived(rows.filter((r) => r.state !== "receiving"));
+  const total = $derived(arrived.length ? `${plural(arrived.length, "file")} · ${size(arrived.reduce((n, r) => n + r.size, 0))}` : null);
 
   function upsert(row: RowView) {
     rows = merge(rows, row);
@@ -174,6 +175,10 @@
     if (result.skipped) messages.show({ kind: "note", text: cantBecomeMessage(result.skipped, to) });
   }
 
+  async function setQuality(q: Quality) {
+    (await ipc.setQuality($state.snapshot(scope), q)).forEach(upsert);
+  }
+
   async function remove(ids: RowId[]) {
     const gone = await ipc.removeRows(ids);
     rows = without(rows, gone);
@@ -207,7 +212,7 @@
     }
     else if (view !== "queue" && e.key === "Escape" && !editor) { view = "queue"; }
     else if (cmd && e.key === "o") { e.preventDefault(); if (!e.repeat) pick(); }
-    else if (cmd && e.key === "Enter") { e.preventDefault(); if (canStart) ipc.start(); }
+    else if (cmd && e.key === "Enter") { e.preventDefault(); if (start.enabled) ipc.start(); }
     else if (cmd && e.key === "a") { e.preventDefault(); selected = rows.map((r) => r.id); }
     else if (cmd && e.key === ".") { e.preventDefault(); const r = rowToCancel(rows, anchor); if (r) ipc.cancelRow(r.id); }
     else if (cmd && e.shiftKey && e.key.toLowerCase() === "r") { e.preventDefault(); chosen().filter((r) => r.state === "done").forEach((r) => reveal(ipc.revealRow(r.id))); }
@@ -254,8 +259,8 @@
     {view} onHistory={() => { view = view === "history" ? "queue" : "history"; refreshHistory(); }}
     onWatch={() => { view = view === "watch" ? "queue" : "watch"; refreshWatch(); }} watchBadge={activeRules} />
   <div class="main">
-    <Toolbar count={rows.length} {totalBytes} {targets} {current} {canStart}
-      onAdd={pick} onPick={pickTarget} onStart={() => ipc.start()} />
+    <Toolbar {control} {targets} empty={rows.length === 0} primary={start} {total}
+      onAdd={pick} onPick={pickTarget} onQuality={setQuality} onStart={() => ipc.start()} />
     {#if view === "watch"}
       <WatchView views={rules} {notifications} startAtLogin={settings?.startAtLogin ?? false} {loginError}
         onNew={newRule} onEdit={editRule}
