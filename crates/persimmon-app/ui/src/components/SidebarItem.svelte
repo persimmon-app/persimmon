@@ -5,7 +5,7 @@
 <script lang="ts">
   import Icon, { type IconName } from "./Icon.svelte";
 
-  let { icon, label, title, current, quiet = false, ariaLabel, shortcut, badge, onclick, onkeydown, tabindex, role, ariaChecked, ariaPressed }: {
+  let { icon, label, title, current, quiet = false, ariaLabel, shortcut, showShortcut = true, badge, onclick, onkeydown, tabindex, role, ariaChecked, ariaPressed }: {
     /** None for a preset, which has no glyph of its own. */
     icon?: IconName; label: string;
     /** Defaults to "label (shortcut)"; a preset shows its command instead. */
@@ -16,6 +16,8 @@
     /** When the visible label says less than the item is. */
     ariaLabel?: string;
     shortcut?: string;
+    /** Beside the label, or (UI-25, the modes) in the title alone. */
+    showShortcut?: boolean;
     badge?: { value: number; label: string };
     onclick: () => void; onkeydown?: (e: KeyboardEvent) => void;
     tabindex?: number; role?: "radio"; ariaChecked?: boolean; ariaPressed?: boolean;
@@ -28,7 +30,7 @@
 <button bind:this={el} type="button" class:current class:quiet={quiet && !current} aria-label={ariaLabel} {role} {tabindex} aria-checked={ariaChecked} aria-pressed={ariaPressed}
   title={title ?? (shortcut ? `${label} (${shortcut})` : undefined)} {onclick} {onkeydown}>
   {#if icon}<Icon name={icon} size={16} />{/if} <span class="label">{label}</span>
-  {#if shortcut}<span class="key">{shortcut}</span>{/if}
+  {#if shortcut && showShortcut}<span class="key">{shortcut}</span>{/if}
   {#if badge}<span class="badge" aria-label={badge.label}>{badge.value}</span>{/if}
 </button>
 

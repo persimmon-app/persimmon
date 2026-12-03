@@ -41,7 +41,7 @@
       <SidebarItem role="radio" ariaChecked={mode === m.id} current={mode === m.id && !preset && view === "queue"} quiet={mode === m.id}
         ariaLabel={mode === m.id && presetName ? `${m.label} · ${presetName}` : undefined}
         tabindex={mode === m.id ? 0 : -1} bind:this={buttons[i]} onkeydown={(e) => key(e, m.id)}
-        icon={m.icon} label={m.label} shortcut={m.key} onclick={() => onMode(m.id)} />
+        icon={m.icon} label={m.label} shortcut={m.key} showShortcut={false} onclick={() => onMode(m.id)} />
     {/each}
   </div>
   {#if presets.length}<PresetList {presets} active={preset} {onPreset} inFront={view === "queue"} />{/if}

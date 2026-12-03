@@ -32,6 +32,13 @@ describe("SidebarItem", () => {
     expect(b.querySelector(".key")?.textContent).toBe("⌃⌘2");
   });
 
+  it("a shortcut can live in the title alone (UI-25)", () => {
+    render(SidebarItem, { icon: "compress", label: "Compress", current: false, shortcut: "⌃⌘2", showShortcut: false, onclick: vi.fn() });
+    const b = screen.getByRole("button", { name: /Compress/ });
+    expect(b.getAttribute("title")).toBe("Compress (⌃⌘2)");
+    expect(b.querySelector(".key")).toBeNull();
+  });
+
   it("an item may have no icon, and its own title", () => {
     render(SidebarItem, { label: "Web image", title: "Web image (prsm convert --to webp)", current: false, shortcut: "⌘1", onclick: vi.fn() });
     const b = screen.getByRole("button", { name: /Web image/ });

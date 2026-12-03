@@ -66,4 +66,14 @@ describe("Sidebar", () => {
     expect(web.classList.contains("quiet")).toBe(true);
     expect(web.classList.contains("current")).toBe(false);
   });
+
+  it("the modes' shortcuts are in their tooltips, not beside them", () => {
+    render(Sidebar, { mode: "convert", onMode: vi.fn(), presets });
+    for (const [label, key] of [["Convert", "⌃⌘1"], ["Compress", "⌃⌘2"], ["Extract", "⌃⌘3"], ["Combine", "⌃⌘4"]]) {
+      const b = screen.getByRole("radio", { name: new RegExp(`^${label}`) });
+      expect(b.querySelector(".key"), label).toBeNull();
+      expect(b.getAttribute("title")).toBe(`${label} (${key})`);
+    }
+    expect(screen.getByRole("radio", { name: /^Web image/ }).querySelector(".key")?.textContent).toBe("⌘1");
+  });
 });
