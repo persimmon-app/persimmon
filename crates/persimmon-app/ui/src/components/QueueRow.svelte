@@ -234,5 +234,7 @@
   }
   button.icon { padding: 3px; display: flex; }
   button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Read, not seen. Not absolute: with no positioned ancestor it would
+     escape the queue's scroll box and stretch the window. */
+  .vh { display: inline-block; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

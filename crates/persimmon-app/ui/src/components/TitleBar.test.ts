@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import TitleBar from "./TitleBar.svelte";
+import source from "./TitleBar.svelte?raw";
 
 describe("TitleBar", () => {
   it("the title is centred and drags the window", () => {
@@ -23,5 +24,11 @@ describe("TitleBar", () => {
     }
     await fireEvent.click(gear);
     expect(onSettings).toHaveBeenCalled();
+  });
+
+  it("the bar's border sits inside its height, so the window never scrolls", () => {
+    const bar = source.slice(source.indexOf("  .titlebar {"), source.indexOf("}", source.indexOf("  .titlebar {")));
+    expect(bar).toContain("height: var(--titlebar)");
+    expect(bar).toContain("box-sizing: border-box");
   });
 });

@@ -325,4 +325,10 @@ describe("QueueRow", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Remove IMG.HEIC" }));
     expect(onRemove).toHaveBeenCalledWith(1);
   });
+
+  it("visually hidden text stays inside the queue, so the window never scrolls", () => {
+    const vh = source.slice(source.indexOf("  .vh {"), source.indexOf("}", source.indexOf("  .vh {")));
+    expect(vh).not.toContain("position: absolute");
+    expect(vh).toContain("clip-path: inset(50%)");
+  });
 });

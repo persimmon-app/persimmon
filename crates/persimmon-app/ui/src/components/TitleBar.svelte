@@ -17,7 +17,7 @@
 
 <style>
   .titlebar {
-    height: var(--titlebar); flex-shrink: 0; position: relative;
+    height: var(--titlebar); box-sizing: border-box; flex-shrink: 0; position: relative;
     display: flex; align-items: center; justify-content: center;
     padding: 0 var(--space-3) 0 80px;
     border-bottom: 1px solid var(--line); background: var(--surface);

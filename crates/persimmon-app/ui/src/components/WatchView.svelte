@@ -28,7 +28,7 @@
 
 <style>
   .watch { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .vh { width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .rules { flex: 1; overflow-y: auto; }
   footer { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); font-size: var(--text-meta); color: var(--muted); }
   footer label { display: flex; align-items: center; gap: var(--space-2); color: var(--text); }

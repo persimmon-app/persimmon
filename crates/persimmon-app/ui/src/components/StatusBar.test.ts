@@ -2,10 +2,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/svelte";
 import StatusBar from "./StatusBar.svelte";
+import source from "./StatusBar.svelte?raw";
 import type { RowView } from "../lib/types";
 
 const r = (id: number, state: object) =>
   ({ id, path: "", inputs: [], name: "", from: "png", to: "jpeg", op: "convert", size: 1, output: null, note: null, rev: 1, ...state }) as unknown as RowView;
+
+const rule = (sel: string) => source.slice(source.indexOf(sel), source.indexOf("}", source.indexOf(sel)));
 
 describe("StatusBar", () => {
   it("counts rows by state", () => {
@@ -66,5 +69,40 @@ describe("StatusBar", () => {
       message: null, output: "x", onOutput: () => {}, onDismiss: () => {},
     });
     expect(document.querySelector(".counts")!.textContent).toBe("1 queued · 3 receiving · 1 needs a format · 1 failed");
+  });
+
+  it("Undo last batch is the canvas's accent link", () => {
+    render(StatusBar, { rows: [], message: null, output: "x", onOutput: () => {}, onDismiss: () => {}, undoable: true, onUndoLast: vi.fn() });
+    expect(screen.getByRole("button", { name: "Undo last batch" }).classList.contains("link")).toBe(true);
+    expect(rule("  .link {")).toContain("var(--accent-text)");
+  });
+
+  it("the Offline note stands apart from the actions", () => {
+    const { container } = render(StatusBar, { rows: [], message: null, output: "x", onOutput: () => {}, onDismiss: () => {}, undoable: true, onUndoLast: vi.fn() });
+    const left = container.querySelector(".left")!;
+    expect(left.textContent).toContain("Queue empty");
+    expect(left.textContent).toContain("Offline — no network access");
+    const actions = container.querySelector(".actions")!;
+    expect(actions.textContent).toContain("Undo last batch");
+    expect(actions.textContent).toContain("Output →");
+  });
+
+  it("a message takes the room before the counts do", () => {
+    const message = rule("  .message {");
+    expect(message).toContain("flex: 1 1 auto");
+    expect(message).toContain("min-width: 0");
+    expect(rule("  .counts {")).toMatch(/flex-shrink: [4-9]/);
+  });
+
+  it("at the window's narrowest Output shows its arrow, the path in its title", () => {
+    render(StatusBar, { rows: [], message: null, output: "~/Converted", onOutput: () => {}, onDismiss: () => {} });
+    expect(screen.getByRole("button", { name: /Output/ }).getAttribute("title")).toBe("Output → ~/Converted");
+    const narrow = source.slice(source.indexOf("@container status (max-width: 560px)"));
+    expect(narrow).toContain(".path { display: none; }");
+  });
+
+  it("a new message fades in alone", () => {
+    expect(source).toContain("in:fade");
+    expect(source).not.toContain("transition:fade");
   });
 });
