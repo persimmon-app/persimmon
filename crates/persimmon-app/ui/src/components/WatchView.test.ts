@@ -13,7 +13,7 @@ function props(over: Partial<ComponentProps<typeof WatchView>> = {}) {
     views: [view({ today: 20 }), view({ id: "r2", folderLabel: "~/Scans", today: 4 })],
     startAtLogin: false,
     onEdit: vi.fn(), onToggle: vi.fn(), onCopy: vi.fn(), onScan: vi.fn(), onRemove: vi.fn(),
-    onStartAtLogin: vi.fn(), loginError: null,
+    onStartAtLogin: vi.fn(), onFocusRule: vi.fn(), loginError: null,
     ...over,
   };
 }
@@ -38,5 +38,15 @@ describe("WatchView", () => {
     render(WatchView, { ...props(), notifications: "off" } as never);
     expect(screen.queryByText(/Notifications are off/)).toBeNull();
     expect(screen.queryByRole("button", { name: /New rule/ })).toBeNull();
+  });
+
+  it("a focused rule is reported", async () => {
+    const p = props();
+    render(WatchView, p);
+    const first = screen.getAllByRole("switch")[0];
+    await fireEvent.focusIn(first);
+    expect(p.onFocusRule).toHaveBeenLastCalledWith(p.views[0].id);
+    await fireEvent.focusOut(first, { relatedTarget: document.body });
+    expect(p.onFocusRule).toHaveBeenLastCalledWith(null);
   });
 });

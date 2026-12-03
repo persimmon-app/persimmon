@@ -35,6 +35,15 @@ vi.mock("../lib/ipc", () => {
     onConfirmQuit: listen("quit"), onSettings: listen("settings"), onQueueNote: listen("note"),
     watchRules: empty, notifications: () => Promise.resolve("allowed"), onWatch: listen("watch"),
     onShowBatch: listen("show-batch"),
+    setMenuState: (state: unknown) => { h.calls.push(["setMenuState", state]); return Promise.resolve(); },
+    onMenu: listen("menu"),
+    start: () => { h.calls.push(["start"]); return Promise.resolve(); },
+    setMode: (m: string) => { h.calls.push(["setMode", m]); return Promise.resolve(h.settings); },
+    usePreset: (id: string) => { h.calls.push(["usePreset", id]); return Promise.resolve(h.settings); },
+    applyPreset: () => Promise.resolve([]),
+    pickWatchFolder: () => { h.calls.push(["pickWatchFolder"]); return Promise.resolve(null); },
+    pickFiles: () => { h.calls.push(["pickFiles"]); return Promise.resolve([]); },
+    retryRow: () => Promise.resolve(null), revealRow: () => Promise.resolve(null), cancelRow: () => Promise.resolve(true),
     clearFinished: (ids: number[]) => { h.calls.push(["clearFinished", ids]); return Promise.resolve(ids.filter((id) => id === 4)); },
     cancelAll: () => { h.calls.push(["cancelAll"]); return Promise.resolve(1); },
     targets: (ids: number[]) => { h.calls.push(["targets", ids]); return Promise.resolve([]); },
@@ -188,6 +197,64 @@ describe("the queue grid", () => {
     } finally {
       h.rows = saved;
       h.settings = null;
+    }
+  });
+
+  it("the window keeps the menu in step", async () => {
+    h.calls.length = 0;
+    await grid();
+    await tick();
+    const states = h.calls.filter((c) => c[0] === "setMenuState").map((c) => c[1] as Record<string, unknown>);
+    expect(states.at(-1)).toMatchObject({ start: true, view: "queue", mode: "convert" });
+  });
+
+  it("the menu state follows a row that finishes", async () => {
+    await grid();
+    h.calls.length = 0;
+    h.handlers.row({ ...(h.rows[0] as object), rev: 9, state: "done", outputSize: 1 });
+    await tick();
+    const states = h.calls.filter((c) => c[0] === "setMenuState").map((c) => c[1] as Record<string, unknown>);
+    expect(states.at(-1)).toMatchObject({ start: false, clearFinished: true });
+  });
+
+  it("each window item does what its shortcut does", async () => {
+    await grid();
+    h.calls.length = 0;
+    h.handlers.menu("view-history");
+    await tick();
+    expect(screen.getByRole("searchbox", { name: "Search history" })).toBeTruthy();
+    h.handlers.menu("view-queue");
+    await tick();
+    expect(screen.getByRole("grid", { name: "Queue" })).toBeTruthy();
+    h.handlers.menu("start");
+    h.handlers.menu("clear-finished");
+    h.handlers.menu("mode-compress");
+    h.handlers.menu("preset:web-image");
+    h.handlers.menu("add-files");
+    await tick();
+    const names = h.calls.map((c) => c[0]);
+    expect(names).toContain("start");
+    expect(h.calls).toContainEqual(["setMode", "compress"]);
+    expect(h.calls).toContainEqual(["usePreset", "web-image"]);
+    expect(names).toContain("pickFiles");
+    h.handlers.menu("new-rule");
+    await tick();
+    expect(names.concat(h.calls.map((c) => c[0]))).toContain("pickWatchFolder");
+  });
+
+  it("every chord the window handles is prevented", async () => {
+    const g = await grid();
+    const chords: KeyboardEventInit[] = [
+      { key: "o", metaKey: true }, { key: "Enter", metaKey: true }, { key: ".", code: "Period", metaKey: true },
+      { key: "≥", code: "Period", metaKey: true, altKey: true }, { key: "K", code: "KeyK", metaKey: true, shiftKey: true },
+      { key: "r", metaKey: true }, { key: "R", code: "KeyR", metaKey: true, shiftKey: true },
+      // ⌘1–⌘9 are prevented when a preset holds the number; the mock has none.
+      { key: "1", metaKey: true, ctrlKey: true }, { key: "a", metaKey: true },
+    ];
+    for (const init of chords) {
+      const e = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+      g.dispatchEvent(e);
+      expect(e.defaultPrevented, JSON.stringify(init)).toBe(true);
     }
   });
 });

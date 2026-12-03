@@ -23,6 +23,7 @@
   import { appliedMessage, cantBecomeMessage, modeChangeMessage, noteMessage, plural, size } from "./lib/format";
   import { controlFor, primary } from "./lib/toolbar";
   import { FILTER_FROM, shown } from "./lib/filter";
+  import { menuState } from "./lib/menu";
   import QueueBar from "./components/QueueBar.svelte";
   import { MessageSlot } from "./lib/messages.svelte";
   import { lastUndoable as newestUndoable, undoMessage } from "./lib/undo";
@@ -66,6 +67,48 @@
   let report: UndoReport | null = $state(null);
   /** Whether the newest batch can still be undone, for the status bar. */
   let lastUndoable = $state(false);
+
+  /** The watch rule with focus in Watch folders, for Scan Now and Pause. */
+  let focusedRule: string | null = $state(null);
+  const ruleFocus = $derived.by(() => {
+    const r = view === "watch" ? rules.find((x) => x.id === focusedRule) : undefined;
+    return r ? { paused: !r.enabled } : null;
+  });
+  // The menu bar follows the window (UI-07): never wrong for longer than one action.
+  $effect(() => {
+    ipc.setMenuState(menuState({
+      rows: $state.snapshot(rows) as RowView[], selected: $state.snapshot(selected), anchor, view, mode,
+      preset: settings?.preset ?? null, undoable: lastUndoable, rule: ruleFocus,
+    }));
+  });
+
+  /** A menu item the window carries out (src/menu.rs routes it here): the
+   * same function its shortcut runs. */
+  function onMenuItem(id: string) {
+    if (id.startsWith("preset:")) return void choosePreset(id.slice("preset:".length));
+    switch (id) {
+      case "add-files": return void pick();
+      case "new-rule": view = "watch"; refreshWatch(); return void newRule();
+      case "mode-convert": case "mode-compress": case "mode-extract": case "mode-combine":
+        return void chooseMode(id.slice("mode-".length) as QueueMode);
+      case "start": if (start.enabled) ipc.start(); return;
+      case "cancel": { const r = rowToCancel(rows, anchor); if (r) ipc.cancelRow(r.id); return; }
+      case "cancel-all": return void cancelAll();
+      case "retry": chosen().filter((r) => (r.state === "failed" || r.state === "cancelled") && r.inputs.length > 0).forEach((r) => ipc.retryRow(r.id)); return;
+      case "reveal": chosen().filter((r) => r.state === "done").forEach((r) => reveal(ipc.revealRow(r.id))); return;
+      case "clear-finished": return void clearFinished();
+      case "scan-now": if (focusedRule) ipc.scanRule(focusedRule); return;
+      case "pause-rule": {
+        const r = rules.find((x) => x.id === focusedRule);
+        if (r) ipc.toggleRule(r.id, !r.enabled).then((v) => (rules = v));
+        return;
+      }
+      // View items set the view, never toggle it (ruling 6).
+      case "view-queue": view = "queue"; return;
+      case "view-history": view = "history"; return void refreshHistory();
+      case "view-watch": view = "watch"; return void refreshWatch();
+    }
+  }
 
   /** The filter past twenty rows (UI-21): what's shown is what's acted on. */
   let filter = $state("");
@@ -304,6 +347,7 @@
       // ⌥⌘Z is the Edit menu's (Undo Last Batch), from any window.
       ipc.onUndoReport((r) => { showReport(r); refreshHistory(); }),
       ipc.onRow(upsert),
+      ipc.onMenu(onMenuItem),
       ipc.onConfirmQuit((p) => { quitRules = p?.rules ?? 0; confirmQuit = true; }),
       // A notification's Undo opens History at that batch (spec D9).
       ipc.onShowBatch((id) => { historyText = ""; historyFilter = "all"; focusBatch = id; view = "history"; refreshHistory(); }),
@@ -340,7 +384,7 @@
         onAdd={pick} onPick={pickTarget} onQuality={setQuality} onStart={() => ipc.start()} />
     {/if}
     {#if view === "watch"}
-      <WatchView views={rules} startAtLogin={settings?.startAtLogin ?? false} {loginError}
+      <WatchView views={rules} onFocusRule={(id) => (focusedRule = id)} startAtLogin={settings?.startAtLogin ?? false} {loginError}
         onEdit={editRule}
         onToggle={async (id, on) => (rules = await ipc.toggleRule(id, on))}
         onCopy={(id) => ipc.copyCommand(id).then((ok) => { if (ok) messages.show({ kind: "confirmation", text: "Command copied" }); })}
