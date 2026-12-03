@@ -227,6 +227,52 @@ pub fn preset_items(presets: &[Preset]) -> Vec<Item> {
         .collect()
 }
 
+/// A submenu's id, by its title. `build` uses these, and `find` goes
+/// through them: Tauri's `Menu::get` and `Submenu::get` look only at their
+/// own items, never inside submenus.
+pub fn submenu_id(title: &str) -> &'static str {
+    match title {
+        "Persimmon" => "app",
+        "File" => "file",
+        "Edit" => "edit",
+        "Convert" => "convert",
+        "View" => "view",
+        "Window" => WINDOW_SUBMENU_ID,
+        _ => HELP_SUBMENU_ID,
+    }
+}
+
+/// The submenu item `id` lives in, if it's one of the app's own.
+pub fn submenu_of(id: &str) -> Option<&'static str> {
+    if id.starts_with("preset:") {
+        return Some("convert");
+    }
+    items()
+        .into_iter()
+        .find(|(_, i)| i.id == id)
+        .map(|(title, _)| submenu_id(title))
+}
+
+/// Item `id` in the app's menu bar, found through its submenu.
+pub fn find(menu: &Menu<Wry>, id: &str) -> Option<MenuItemKind<Wry>> {
+    let sub = submenu_of(id)?;
+    match menu.get(sub)? {
+        MenuItemKind::Submenu(s) => s.get(id),
+        _ => None,
+    }
+}
+
+/// Whether choosing `id` should put the last state back: muda flips a
+/// check on every click, and a mode, view or preset chosen again changes
+/// nothing in the window, which then sends nothing new.
+pub fn reapply_after(id: &str) -> bool {
+    route(id) == Route::Window
+        && (id.starts_with("mode-") || id.starts_with("view-") || id.starts_with("preset:"))
+}
+
+/// The window's last state, applied again after a check is clicked.
+static LAST: std::sync::Mutex<Option<MenuState>> = std::sync::Mutex::new(None);
+
 /// The README page a Help item opens.
 pub fn help_page(id: &str) -> Option<HelpPage> {
     Some(match id {
@@ -363,9 +409,10 @@ pub fn build(
         |r: tauri::Result<PredefinedMenuItem<Wry>>| -> tauri::Result<Box<dyn IsMenuItem<Wry>>> {
             Ok(Box::new(r?))
         };
-    let sub = |id: &str, title: &str, list: Vec<Box<dyn IsMenuItem<Wry>>>| {
+    // Each submenu's id is `submenu_id(title)`, which `find` relies on.
+    let sub = |_: &str, title: &str, list: Vec<Box<dyn IsMenuItem<Wry>>>| {
         let refs: Vec<&dyn IsMenuItem<Wry>> = list.iter().map(|b| b.as_ref()).collect();
-        Submenu::with_id_and_items(app, id, title, true, &refs)
+        Submenu::with_id_and_items(app, submenu_id(title), title, true, &refs)
     };
     let app_menu = sub(
         "app",
@@ -484,6 +531,12 @@ pub fn on_event(app: &AppHandle, id: &str) -> bool {
     if route(id) == Route::Window {
         crate::app::show_main(app);
         let _ = app.emit_to("main", "menu", id);
+        if reapply_after(id) {
+            let last = LAST.lock().unwrap_or_else(|p| p.into_inner()).clone();
+            if let Some(s) = last {
+                apply(app, &s);
+            }
+        }
         return true;
     }
     if let Some(page) = help_page(id) {
@@ -498,6 +551,7 @@ pub fn on_event(app: &AppHandle, id: &str) -> bool {
 /// Keep the menu in step with the window (UI-07): enabled flags, checks,
 /// and Pause/Resume's words.
 pub fn apply(app: &AppHandle, s: &MenuState) {
+    *LAST.lock().unwrap_or_else(|p| p.into_inner()) = Some(s.clone());
     let Some(menu) = app.menu() else { return };
     let mut ids: Vec<String> = items().into_iter().map(|(_, i)| i.id).collect();
     if let Some(MenuItemKind::Submenu(convert)) = menu.get("convert") {
@@ -508,7 +562,7 @@ pub fn apply(app: &AppHandle, s: &MenuState) {
         }
     }
     for id in ids {
-        let Some(k) = menu.get(id.as_str()) else {
+        let Some(k) = find(&menu, &id) else {
             continue;
         };
         match k {
@@ -552,7 +606,7 @@ pub fn set_presets(app: &AppHandle, presets: &[Preset]) {
 /// Follow the settings the app keeps checks for: the Format Wheel.
 pub fn follow_settings(app: &AppHandle, wheel: bool) {
     if let Some(menu) = app.menu()
-        && let Some(item) = menu.get("format-wheel")
+        && let Some(item) = find(&menu, "format-wheel")
         && let Some(check) = item.as_check_menuitem()
     {
         let _ = check.set_checked(wheel);
@@ -775,6 +829,42 @@ mod tests {
                 slugs.contains(anchor),
                 "README has no heading for #{anchor}"
             );
+        }
+    }
+
+    #[test]
+    fn every_item_is_found_under_its_submenu() {
+        // Menu::get and Submenu::get look only at their own items, so each
+        // item is found through the submenu `build` put it in.
+        for (title, i) in items() {
+            assert_eq!(submenu_of(&i.id), Some(submenu_id(title)), "{}", i.id);
+        }
+        assert_eq!(submenu_of("preset:web-image"), Some("convert"));
+        assert_eq!(submenu_of("drop-window"), Some("file"));
+        assert_eq!(submenu_of("nothing"), None);
+        for title in [
+            "Persimmon",
+            "File",
+            "Edit",
+            "Convert",
+            "View",
+            "Window",
+            "Help",
+        ] {
+            assert!(!submenu_id(title).is_empty(), "{title}");
+        }
+    }
+
+    #[test]
+    fn a_clicked_check_is_set_back_from_the_last_state() {
+        // muda flips a check on every click; the window may not change
+        // (the view or mode it already had), so the last state is applied
+        // again.
+        for id in ["view-queue", "mode-convert", "preset:web-image"] {
+            assert!(reapply_after(id), "{id}");
+        }
+        for id in ["start", "drop-window", "format-wheel", "quit"] {
+            assert!(!reapply_after(id), "{id}");
         }
     }
 

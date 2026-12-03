@@ -404,7 +404,7 @@ fn set_drop_window(app: &AppHandle, show: bool) {
         }
     });
     if let Some(menu) = app.menu()
-        && let Some(item) = menu.get("drop-window")
+        && let Some(item) = crate::menu::find(&menu, "drop-window")
         && let Some(check) = item.as_check_menuitem()
     {
         let _ = check.set_checked(show);

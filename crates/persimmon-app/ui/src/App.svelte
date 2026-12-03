@@ -74,17 +74,22 @@
     const r = view === "watch" ? rules.find((x) => x.id === focusedRule) : undefined;
     return r ? { paused: !r.enabled } : null;
   });
-  // The menu bar follows the window (UI-07): never wrong for longer than one action.
+  // The menu bar follows the window (UI-07): never wrong for longer than one
+  // action, and sent only when it changes (not on every progress tick).
+  const menu = $derived(menuState({
+    rows, selected, anchor, view, mode, preset: settings?.preset ?? null, undoable: lastUndoable, rule: ruleFocus,
+  }));
+  let sentMenu = "";
   $effect(() => {
-    ipc.setMenuState(menuState({
-      rows: $state.snapshot(rows) as RowView[], selected: $state.snapshot(selected), anchor, view, mode,
-      preset: settings?.preset ?? null, undoable: lastUndoable, rule: ruleFocus,
-    }));
+    const next = JSON.stringify(menu);
+    if (next !== sentMenu) { sentMenu = next; ipc.setMenuState(JSON.parse(next)); }
   });
 
   /** A menu item the window carries out (src/menu.rs routes it here): the
    * same function its shortcut runs. */
   function onMenuItem(id: string) {
+    // Nothing acts behind the quit question or the rule editor.
+    if (confirmQuit || editor) return;
     if (id.startsWith("preset:")) return void choosePreset(id.slice("preset:".length));
     switch (id) {
       case "add-files": return void pick();

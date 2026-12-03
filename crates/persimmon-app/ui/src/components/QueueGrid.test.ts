@@ -43,7 +43,8 @@ vi.mock("../lib/ipc", () => {
     applyPreset: () => Promise.resolve([]),
     pickWatchFolder: () => { h.calls.push(["pickWatchFolder"]); return Promise.resolve(null); },
     pickFiles: () => { h.calls.push(["pickFiles"]); return Promise.resolve([]); },
-    retryRow: () => Promise.resolve(null), revealRow: () => Promise.resolve(null), cancelRow: () => Promise.resolve(true),
+    retryRow: () => Promise.resolve(null), revealRow: () => Promise.resolve(null),
+    cancelRow: (id: number) => { h.calls.push(["cancelRow", id]); return Promise.resolve(true); },
     clearFinished: (ids: number[]) => { h.calls.push(["clearFinished", ids]); return Promise.resolve(ids.filter((id) => id === 4)); },
     cancelAll: () => { h.calls.push(["cancelAll"]); return Promise.resolve(1); },
     targets: (ids: number[]) => { h.calls.push(["targets", ids]); return Promise.resolve([]); },
@@ -256,5 +257,29 @@ describe("the queue grid", () => {
       g.dispatchEvent(e);
       expect(e.defaultPrevented, JSON.stringify(init)).toBe(true);
     }
+  });
+
+  it("menu items wait while a dialog is open", async () => {
+    await grid();
+    h.handlers.quit({ running: 1, rules: 0 });
+    await tick();
+    h.calls.length = 0;
+    h.handlers.menu("cancel");
+    h.handlers.menu("start");
+    h.handlers.menu("view-history");
+    await tick();
+    expect(h.calls.map((c) => c[0]).filter((n) => n === "cancelRow" || n === "start")).toEqual([]);
+    expect(screen.queryByRole("searchbox", { name: "Search history" })).toBeNull();
+  });
+
+  it("progress alone doesn't resend the menu state", async () => {
+    await grid();
+    await tick();
+    h.calls.length = 0;
+    h.handlers.row({ ...(h.rows[1] as object), rev: 5, fraction: 0.5 });
+    await tick();
+    h.handlers.row({ ...(h.rows[1] as object), rev: 6, fraction: 0.6 });
+    await tick();
+    expect(h.calls.filter((c) => c[0] === "setMenuState")).toEqual([]);
   });
 });
