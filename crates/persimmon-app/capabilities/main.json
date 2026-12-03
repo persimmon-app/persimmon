@@ -38,6 +38,7 @@
     "allow-rule-draft",
     "allow-save-rule",
     "allow-scan-rule",
+    "allow-set-menu-state",
     "allow-set-mode",
     "allow-set-quality",
     "allow-set-start-at-login",

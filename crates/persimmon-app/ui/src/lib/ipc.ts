@@ -2,7 +2,7 @@
 // Typed calls to the app's commands (crates/persimmon-app/src/app.rs).
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { FormatId, Quality, RowId, RowView, SetTarget } from "./types";
+import type { FormatId, MenuState, Quality, RowId, RowView, SetTarget } from "./types";
 
 export const addPaths = (paths: string[]) => invoke<RowView[]>("add_paths", { paths });
 export const pickFiles = () => invoke<RowView[]>("pick_files");
@@ -14,6 +14,10 @@ export const removeRows = (ids: RowId[]) => invoke<RowId[]>("remove_rows", { ids
 export const clearFinished = (ids: RowId[]) => invoke<RowId[]>("clear_finished", { ids });
 /** Cancel every running row and every file still coming; how many. */
 export const cancelAll = () => invoke<number>("cancel_all");
+/** Keep the menu bar in step with the window (UI-07). */
+export const setMenuState = (state: MenuState) => invoke<void>("set_menu_state", { state });
+/** A menu item the window carries out was chosen: its id. */
+export const onMenu = (f: (id: string) => void): Promise<UnlistenFn> => listen<string>("menu", (e) => f(e.payload));
 export const queueRows = () => invoke<RowView[]>("queue_rows");
 export const start = () => invoke<void>("start");
 export const cancelRow = (id: RowId) => invoke<boolean>("cancel_row", { id });

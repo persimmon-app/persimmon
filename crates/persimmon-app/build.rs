@@ -67,6 +67,7 @@ fn main() {
             "open_help",
             "clear_finished",
             "cancel_all",
+            "set_menu_state",
         ]);
         tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
             .expect("tauri-build failed");

@@ -26,6 +26,7 @@ function commandsFor(s: Scenario): Record<string, (a: Record<string, unknown>) =
     set_quality: (a) => rows().filter((r) => (a.ids as number[]).includes(r.id) && r.op === "compress").map((r) => ({ ...r, quality: a.quality })),
     remove_rows: (a) => a.ids,
     clear_finished: (a) => rows().filter((r) => (a.ids as number[]).includes(r.id) && ["done", "notSmaller", "cancelled"].includes(r.state)).map((r) => r.id),
+    set_menu_state: () => null,
     cancel_all: () => rows().filter((r) => r.state === "running" || r.state === "receiving").length,
     start: () => null,
     cancel_row: () => true,

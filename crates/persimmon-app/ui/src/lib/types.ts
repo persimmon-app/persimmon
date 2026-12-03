@@ -51,6 +51,22 @@ export type RowView = {
 
 export type QueueMode = "convert" | "compress" | "extract" | "combine";
 
+/** The window's state, for the menu's enabled items and checks (src/menu.rs). */
+export interface MenuState {
+  start: boolean;
+  cancel: boolean;
+  cancelAll: boolean;
+  retry: boolean;
+  reveal: boolean;
+  clearFinished: boolean;
+  undoLast: boolean;
+  /** The watch rule with focus in Watch folders. */
+  rule: { paused: boolean } | null;
+  view: "queue" | "history" | "watch";
+  mode: QueueMode;
+  preset: string | null;
+}
+
 export type OutputMode = { mode: "beside" } | { mode: "folder"; folder: string };
 
 /** The settings as the app sends them (settings.rs, SettingsView). */

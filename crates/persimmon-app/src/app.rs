@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use persimmon_core::backend::Backends;
 use persimmon_core::format::FormatId;
 use persimmon_core::registry::Registry;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
@@ -107,6 +106,7 @@ fn change_settings(
         let rows = state.queue().set_policy(output_policy(&new));
         emit_rows(app, &rows);
     }
+    crate::menu::follow_settings(app, new.wheel);
     let shown = settings_view(&new);
     let _ = app.emit("settings", &shown);
     shown
@@ -297,6 +297,12 @@ fn cancel_row(app: AppHandle, state: State<'_, AppState>, id: RowId) -> bool {
         return true;
     }
     state.runner.cancel(id)
+}
+
+/// The window's state, for the menu's enabled items and checks (UI-07).
+#[tauri::command]
+fn set_menu_state(app: AppHandle, state: crate::menu::MenuState) {
+    crate::menu::apply(&app, &state);
 }
 
 /// Remove the finished rows among `ids` (UI-21); the ids that went.
@@ -511,6 +517,7 @@ fn save_preset(
     if watching::used_by(&state, &id).is_some() {
         watching::apply(&state);
     }
+    crate::menu::set_presets(&app, lock(&state.presets).all());
     let _ = app.emit("presets", &views);
     Ok(views)
 }
@@ -530,6 +537,7 @@ fn delete_preset(
     if lock(&state.settings).preset.as_deref() == Some(id.as_str()) {
         change_settings(&app, &state, |s| s.preset = None);
     }
+    crate::menu::set_presets(&app, lock(&state.presets).all());
     let _ = app.emit("presets", &views);
     Ok(views)
 }
@@ -726,9 +734,8 @@ fn note_already(app: &AppHandle, n: usize) {
     }
 }
 
-/// The status bar's note after an add: files already queued, and files a
-/// dropped folder left out, in one message.
-/// A note about an add, for the main window's status bar. While the window
+/// A note about an add (files already queued, files a dropped folder left
+/// out), for the main window's status bar. While the window
 /// is hidden the work was started elsewhere (the panel, Services), which
 /// says so itself: the note is dropped, not kept for later (DD-77).
 fn emit_note(app: &AppHandle, note: Option<AddNote>) {
@@ -847,12 +854,20 @@ fn open_sources() -> bool {
 pub enum HelpPage {
     Readme,
     Install,
+    Issues,
+    Shortcuts,
+    Wheel,
+    Services,
 }
 
 pub fn help_url(page: HelpPage) -> &'static str {
     match page {
         HelpPage::Readme => "https://github.com/persimmon-app/persimmon#readme",
         HelpPage::Install => "https://github.com/persimmon-app/persimmon#installing",
+        HelpPage::Issues => "https://github.com/persimmon-app/persimmon/issues",
+        HelpPage::Shortcuts => "https://github.com/persimmon-app/persimmon#keyboard-shortcuts",
+        HelpPage::Wheel => "https://github.com/persimmon-app/persimmon#the-format-wheel",
+        HelpPage::Services => "https://github.com/persimmon-app/persimmon#finders-services",
     }
 }
 
@@ -872,7 +887,7 @@ pub fn hides_on_close(label: &str) -> bool {
     matches!(label, "main" | "drop" | "settings")
 }
 
-fn show_main(app: &AppHandle) {
+pub(crate) fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.set_focus();
@@ -914,76 +929,6 @@ fn quit_requested(app: &AppHandle) {
 /// What the window's quit question counts.
 fn quit_question(running: usize, rules: usize) -> serde_json::Value {
     serde_json::json!({ "running": running, "rules": rules })
-}
-
-/// The menu bar: the standard items, the app's own Quit and Settings, and
-/// the drop window under Window.
-fn menu(app: &AppHandle, drop_window: bool) -> tauri::Result<Menu<tauri::Wry>> {
-    let sep = || PredefinedMenuItem::separator(app);
-    let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Persimmon", true, Some("CmdOrCtrl+Q"))?;
-    let drop = CheckMenuItem::with_id(
-        app,
-        "drop-window",
-        "Drop Window",
-        true,
-        drop_window,
-        Some("Alt+CmdOrCtrl+D"),
-    )?;
-    let app_menu = Submenu::with_items(
-        app,
-        "Persimmon",
-        true,
-        &[
-            &PredefinedMenuItem::about(app, None, None)?,
-            &sep()?,
-            &settings,
-            &sep()?,
-            &PredefinedMenuItem::services(app, None)?,
-            &sep()?,
-            &PredefinedMenuItem::hide(app, None)?,
-            &PredefinedMenuItem::hide_others(app, None)?,
-            &PredefinedMenuItem::show_all(app, None)?,
-            &sep()?,
-            &quit,
-        ],
-    )?;
-    let edit = Submenu::with_items(
-        app,
-        "Edit",
-        true,
-        &[
-            &PredefinedMenuItem::undo(app, None)?,
-            &PredefinedMenuItem::redo(app, None)?,
-            &sep()?,
-            &PredefinedMenuItem::cut(app, None)?,
-            &PredefinedMenuItem::copy(app, None)?,
-            &PredefinedMenuItem::paste(app, None)?,
-            &PredefinedMenuItem::select_all(app, None)?,
-            &sep()?,
-            &MenuItem::with_id(
-                app,
-                "undo-last",
-                "Undo Last Batch",
-                true,
-                Some("Alt+CmdOrCtrl+Z"),
-            )?,
-        ],
-    )?;
-    let window = Submenu::with_items(
-        app,
-        "Window",
-        true,
-        &[
-            &PredefinedMenuItem::minimize(app, None)?,
-            &PredefinedMenuItem::maximize(app, None)?,
-            &sep()?,
-            &drop,
-            &sep()?,
-            &PredefinedMenuItem::close_window(app, None)?,
-        ],
-    )?;
-    Menu::with_items(app, &[&app_menu, &edit, &window])
 }
 
 /// Where the settings live: `~/Library/Application Support/Persimmon`
@@ -1071,13 +1016,30 @@ pub fn run() {
                 let recipe = state.recipe();
                 state.queue().add_with(&pending, &recipe);
             }
-            app.set_menu(menu(app.handle(), drop_window)?)?;
+            {
+                let state = app.state::<AppState>();
+                let wheel = lock(&state.settings).wheel;
+                let presets = lock(&state.presets).all().to_vec();
+                app.set_menu(crate::menu::build(
+                    app.handle(),
+                    drop_window,
+                    wheel,
+                    &presets,
+                )?)?;
+            }
             if drop_window {
                 set_drop_window(app.handle(), true);
             }
             Ok(())
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
+            id if crate::menu::on_event(app, id) => {}
+            "format-wheel" => {
+                // The same setting as Settings → Finder & menus (DD-76).
+                let state = app.state::<AppState>();
+                let on = !lock(&state.settings).wheel;
+                set_wheel(app.clone(), state, on);
+            }
             "quit" => quit_requested(app),
             "settings" => open_settings(app.clone()),
             "drop-window" => {
@@ -1120,6 +1082,7 @@ pub fn run() {
             set_target,
             set_quality,
             open_help,
+            set_menu_state,
             targets,
             remove_rows,
             clear_finished,
@@ -1372,6 +1335,7 @@ mod tests {
                 "allow-rule-draft",
                 "allow-save-rule",
                 "allow-scan-rule",
+                "allow-set-menu-state",
                 "allow-set-mode",
                 "allow-set-quality",
                 "allow-set-start-at-login",
