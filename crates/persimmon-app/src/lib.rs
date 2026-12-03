@@ -8,6 +8,7 @@
 mod app;
 #[cfg(target_os = "macos")]
 pub mod history;
+#[cfg(target_os = "macos")]
 mod menu;
 #[cfg(target_os = "macos")]
 pub mod presets;
