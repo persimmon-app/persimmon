@@ -1,29 +1,19 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Watch folders (canvas "Watch folders"; spec D2, D9): every rule, a new one, and start at login. -->
 <script lang="ts">
-  import Button from "./Button.svelte";
   import RuleCard from "./RuleCard.svelte";
-  import { summary } from "../lib/watch";
-  import type { NotificationsState, RuleView } from "../lib/types";
+  import type { RuleView } from "../lib/types";
 
-  let { views, notifications, startAtLogin, loginError = null, onNew, onEdit, onToggle, onCopy, onScan, onRemove, onStartAtLogin, onOpenNotifications }: {
-    views: RuleView[]; notifications: NotificationsState; startAtLogin: boolean; loginError?: string | null;
-    onNew: () => void; onEdit: (id: string) => void; onToggle: (id: string, on: boolean) => void;
+  let { views, startAtLogin, loginError = null, onEdit, onToggle, onCopy, onScan, onRemove, onStartAtLogin }: {
+    views: RuleView[]; startAtLogin: boolean; loginError?: string | null;
+    onEdit: (id: string) => void; onToggle: (id: string, on: boolean) => void;
     onCopy: (id: string) => void; onScan: (id: string) => void; onRemove: (id: string) => void;
-    onStartAtLogin: (on: boolean) => void; onOpenNotifications: () => void;
+    onStartAtLogin: (on: boolean) => void;
   } = $props();
 </script>
 
 <section class="watch" aria-labelledby="watch-title">
-  <header>
-    <h2 id="watch-title">Watch folders</h2>
-    <span class="summary">{summary(views)}</span>
-    <span class="spacer"></span>
-    <Button variant="primary" size="toolbar" onclick={onNew}>New rule</Button>
-  </header>
-  {#if notifications === "off" && views.length}
-    <p class="banner">Notifications are off — <button class="link" onclick={onOpenNotifications}>Open System Settings</button></p>
-  {/if}
+  <h2 id="watch-title" class="vh">Watch folders</h2>
   <div class="rules">
     {#each views as v (v.id)}
       <RuleCard view={v} {onToggle} {onCopy} {onEdit} {onScan} {onRemove} />
@@ -38,15 +28,10 @@
 
 <style>
   .watch { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  header { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
-  h2 { margin: 0; font-size: var(--text-section); font-weight: 600; }
-  .summary { font-family: var(--font-data); font-size: var(--text-meta); color: var(--muted); }
-  .spacer { flex: 1; }
-  .banner { margin: 0; padding: var(--space-2) var(--space-4); font-size: var(--text-meta); color: var(--muted); border-bottom: 1px solid var(--line); }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .rules { flex: 1; overflow-y: auto; }
   footer { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); font-size: var(--text-meta); color: var(--muted); }
   footer label { display: flex; align-items: center; gap: var(--space-2); color: var(--text); }
   .error { color: var(--error-text); }
-  .link { font: inherit; color: var(--accent-text); background: transparent; border: 0; padding: 0; text-decoration: underline; }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

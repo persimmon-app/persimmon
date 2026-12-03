@@ -45,4 +45,9 @@ describe("QueueBar", () => {
     await fireEvent.keyDown(screen.getByRole("searchbox", { name: "Filter queue" }), { key: "Escape" });
     expect(p.onFilter).toHaveBeenCalledWith("");
   });
+
+  it("the bar hides when it has nothing to offer", () => {
+    const { container } = render(QueueBar, { filter: "", showFilter: false, canClear: false, canCancel: false, onFilter: vi.fn(), onClear: vi.fn(), onCancelAll: vi.fn() });
+    expect(container.querySelector(".bar")).toBeNull();
+  });
 });

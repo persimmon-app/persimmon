@@ -3,6 +3,7 @@
      rows' job, and a primary button that says what Start will do. -->
 <script lang="ts">
   import Button from "./Button.svelte";
+  import ToolbarShell from "./ToolbarShell.svelte";
   import Icon from "./Icon.svelte";
   import { badge } from "../lib/format";
   import type { Control, Primary } from "../lib/toolbar";
@@ -24,7 +25,7 @@
   ];
 </script>
 
-<div class="toolbar">
+<ToolbarShell>
   <Button size="toolbar" onclick={onAdd} title="Add files (⌘O)"><Icon name="add" size={14} /> Add files</Button>
   {#if control.kind === "output" || control.kind === "into"}
     <label class="control">
@@ -58,19 +59,9 @@
   <span class="spacer"></span>
   {#if total}<span class="total">{total}</span>{/if}
   <Button variant="primary" size="toolbar" disabled={!primary.enabled} onclick={onStart} title={primary.title}>{primary.label}</Button>
-</div>
+</ToolbarShell>
 
 <style>
-  .toolbar {
-    container-type: inline-size;
-    height: var(--toolbar);
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: 0 var(--space-4);
-    border-bottom: 1px solid var(--line);
-    background: var(--surface);
-  }
   .control { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-meta); color: var(--muted); }
   /* At 720 px Extract's line gives way before the button does. */
   .where { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-meta); color: var(--muted); white-space: nowrap; }

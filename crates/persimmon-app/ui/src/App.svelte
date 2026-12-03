@@ -16,7 +16,9 @@
   import HistoryView from "./components/HistoryView.svelte";
   import WatchView from "./components/WatchView.svelte";
   import RuleEditor from "./components/RuleEditor.svelte";
-  import { midnight } from "./lib/watch";
+  import { midnight, summary } from "./lib/watch";
+  import HistoryToolbar from "./components/HistoryToolbar.svelte";
+  import WatchToolbar from "./components/WatchToolbar.svelte";
   import * as ipc from "./lib/ipc";
   import { appliedMessage, cantBecomeMessage, modeChangeMessage, noteMessage, plural, size } from "./lib/format";
   import { controlFor, primary } from "./lib/toolbar";
@@ -325,20 +327,28 @@
     {view} onHistory={() => { view = view === "history" ? "queue" : "history"; refreshHistory(); }}
     onWatch={() => { view = view === "watch" ? "queue" : "watch"; refreshWatch(); }} watchBadge={activeRules} />
   <div class="main">
-    <Toolbar {control} {targets} empty={rows.length === 0} primary={start} {total}
-      onAdd={pick} onPick={pickTarget} onQuality={setQuality} onStart={() => ipc.start()} />
+    <!-- A toolbar per view (UI-06). -->
+    {#if view === "history"}
+      <HistoryToolbar text={historyText} filter={historyFilter} files={batches.reduce((n, b) => n + b.items.length, 0)}
+        onSearch={(t) => { historyText = t; refreshHistory(); }}
+        onFilter={(f) => { historyFilter = f; refreshHistory(); }} />
+    {:else if view === "watch"}
+      <WatchToolbar summary={summary(rules)} notificationsOff={notifications === "off" && rules.length > 0}
+        onNew={newRule} onOpenNotifications={() => ipc.openNotificationSettings()} />
+    {:else}
+      <Toolbar {control} {targets} empty={rows.length === 0} primary={start} {total}
+        onAdd={pick} onPick={pickTarget} onQuality={setQuality} onStart={() => ipc.start()} />
+    {/if}
     {#if view === "watch"}
-      <WatchView views={rules} {notifications} startAtLogin={settings?.startAtLogin ?? false} {loginError}
-        onNew={newRule} onEdit={editRule}
+      <WatchView views={rules} startAtLogin={settings?.startAtLogin ?? false} {loginError}
+        onEdit={editRule}
         onToggle={async (id, on) => (rules = await ipc.toggleRule(id, on))}
         onCopy={(id) => ipc.copyCommand(id).then((ok) => { if (ok) messages.show({ kind: "confirmation", text: "Command copied" }); })}
         onScan={(id) => ipc.scanRule(id)}
         onRemove={async (id) => (rules = await ipc.removeRule(id))}
-        onStartAtLogin={startAtLogin} onOpenNotifications={() => ipc.openNotificationSettings()} />
+        onStartAtLogin={startAtLogin} />
     {:else if view === "history"}
       <HistoryView {batches} text={historyText} filter={historyFilter} {report} focus={focusBatch}
-        onSearch={(t) => { historyText = t; refreshHistory(); }}
-        onFilter={(f) => { historyFilter = f; refreshHistory(); }}
         onUndo={(id) => undo(id)} onReveal={(p) => reveal(ipc.revealPath(p))}
         onRetry={async (b, i) => { const r = await ipc.retryItem(b, i); r.forEach(upsert); if (r.length) view = "queue"; }}
         onClear={async () => { await ipc.clearHistory(); report = null; refreshHistory(); }}

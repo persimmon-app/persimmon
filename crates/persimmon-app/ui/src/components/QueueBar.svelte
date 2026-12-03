@@ -10,6 +10,7 @@
   } = $props();
 </script>
 
+{#if showFilter || canClear || canCancel}
 <div class="bar">
   {#if showFilter}
     <input type="search" aria-label="Filter queue" placeholder="Filter queue" value={filter}
@@ -20,6 +21,7 @@
   {#if canClear}<Button variant="text" size="small" title="Clear finished (⇧⌘K)" onclick={onClear}>Clear finished</Button>{/if}
   {#if canCancel}<Button variant="destructive" size="small" title="Cancel all (⌥⌘.)" onclick={onCancelAll}>Cancel all</Button>{/if}
 </div>
+{/if}
 
 <style>
   .bar {

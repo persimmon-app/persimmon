@@ -5,7 +5,7 @@ import HistoryView from "./HistoryView.svelte";
 import { NOW, batch } from "../test/fixtures";
 
 function show(over = {}) {
-  const h = { onSearch: vi.fn(), onFilter: vi.fn(), onUndo: vi.fn(), onReveal: vi.fn(), onClear: vi.fn(), onDismissReport: vi.fn() };
+  const h = { onUndo: vi.fn(), onReveal: vi.fn(), onClear: vi.fn(), onDismissReport: vi.fn() };
   const batches = [
     batch({ id: "today" }),
     batch({ id: "yesterday", finished: NOW - 86_400, started: NOW - 86_500, undoable: false, undone: true }),
@@ -21,15 +21,13 @@ describe("HistoryView", () => {
     expect(screen.getByText("TODAY")).toBeTruthy();
     expect(screen.getByText("YESTERDAY")).toBeTruthy();
     expect(screen.getByText("9 NOVEMBER")).toBeTruthy();
-    expect(screen.getByText("6 files · 30 days")).toBeTruthy();
   });
 
-  it("searches and filters", async () => {
-    const h = show();
-    await fireEvent.input(screen.getByLabelText("Search history"), { target: { value: "hero" } });
-    expect(h.onSearch).toHaveBeenCalledWith("hero");
-    await fireEvent.click(screen.getByRole("button", { name: "Failed" }));
-    expect(h.onFilter).toHaveBeenCalledWith("failed");
+  it("its search and filters moved to the toolbar", () => {
+    show();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Failed" })).toBeNull();
+    expect(screen.getByRole("region", { name: "History" })).toBeTruthy();
   });
 
   it("offers Undo only where it can still undo", () => {
@@ -63,7 +61,7 @@ describe("HistoryView", () => {
   it("brings the asked-for batch into view once, not on every update", async () => {
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = scrolled;
-    const h = { onSearch: vi.fn(), onFilter: vi.fn(), onUndo: vi.fn(), onReveal: vi.fn(), onClear: vi.fn(), onDismissReport: vi.fn() };
+    const h = { onUndo: vi.fn(), onReveal: vi.fn(), onClear: vi.fn(), onDismissReport: vi.fn() };
     const first = [batch({ id: "today" }), batch({ id: "older", finished: NOW - 3 * 86_400 })];
     const { rerender } = render(HistoryView, { batches: first, text: "", filter: "all", report: null, now: NOW, focus: "older", ...h });
     expect(scrolled).toHaveBeenCalledTimes(1);

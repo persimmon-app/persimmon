@@ -1,17 +1,15 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- History (canvas "History"; spec D3): 30 days of batches, search, filters, undo. -->
 <script lang="ts">
-  import Chip from "./Chip.svelte";
   import Button from "./Button.svelte";
   import HistoryBatch from "./HistoryBatch.svelte";
-  import { plural } from "../lib/format";
   import type { BatchView, HistoryFilter, UndoReport } from "../lib/types";
 
-  let { batches, text, filter, report, now = Date.now() / 1000, focus = null, onSearch, onFilter, onUndo, onReveal, onRetry = () => {}, onClear, onDismissReport }: {
+  let { batches, text, filter, report, now = Date.now() / 1000, focus = null, onUndo, onReveal, onRetry = () => {}, onClear, onDismissReport }: {
     batches: BatchView[]; text: string; filter: HistoryFilter; report: UndoReport | null; now?: number;
     /** A batch to open and bring into view (a notification's Undo). */
     focus?: string | null;
-    onSearch: (t: string) => void; onFilter: (f: HistoryFilter) => void; onUndo: (id: string) => void;
+    onUndo: (id: string) => void;
     onReveal: (path: string) => void; onRetry?: (batch: string, index: number) => void;
     onClear: () => void; onDismissReport: () => void;
   } = $props();
@@ -25,7 +23,6 @@
       document.getElementById(`batch-${focus}`)?.scrollIntoView({ block: "center" });
     }
   });
-  const files = $derived(batches.reduce((n, b) => n + b.items.length, 0));
   const day = (t: number) => { const d = new Date(t * 1000); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
   const groups = $derived.by(() => {
     const today = day(now);
@@ -39,21 +36,9 @@
     }
     return out;
   });
-  const chips: { id: HistoryFilter; label: string }[] = [
-    { id: "all", label: "All" }, { id: "undoable", label: "Undoable" }, { id: "failed", label: "Failed" },
-  ];
 </script>
 
 <section class="history" aria-label="History">
-  <div class="bar">
-    <input type="search" placeholder="Search history" aria-label="Search history" value={text}
-      oninput={(e) => onSearch(e.currentTarget.value)} />
-    {#each chips as c (c.id)}
-      <Chip kind="filter" pressed={filter === c.id} onclick={() => onFilter(c.id)}>{c.label}</Chip>
-    {/each}
-    <span class="spacer"></span>
-    <span class="count">{plural(files, "file")} · 30 days</span>
-  </div>
   {#if report && report.skipped.length}
     <div class="report" role="status">
       <ul>{#each report.skipped as s (s)}<li>{s}</li>{/each}</ul>
@@ -83,15 +68,10 @@
 
 <style>
   .history { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  .bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface); }
-  input { font: inherit; color: var(--text); background: var(--ground); border: 1px solid var(--control-border); border-radius: var(--radius-control); height: var(--button-toolbar); padding: 0 var(--space-2); width: 220px; }
-  .count { font-family: var(--font-data); font-size: var(--text-meta); color: var(--muted); }
-  .spacer { flex: 1; }
   .list { flex: 1; overflow-y: auto; }
   h3 { margin: 0; padding: var(--space-3) var(--space-4) var(--space-1); font-size: var(--text-label); font-weight: 500; letter-spacing: 0.14em; color: var(--faint); }
   .empty { margin: var(--space-6); color: var(--muted); }
   .report { display: flex; align-items: flex-start; gap: var(--space-3); margin: var(--space-3) var(--space-4) 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); font-size: var(--text-meta); }
   .report ul { margin: 0; padding-left: var(--space-4); flex: 1; }
   footer { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); background: var(--surface); font-size: var(--text-meta); color: var(--muted); }
-  input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>
