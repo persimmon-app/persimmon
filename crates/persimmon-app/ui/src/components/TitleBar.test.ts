@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import TitleBar from "./TitleBar.svelte";
+
+describe("TitleBar", () => {
+  it("the title is centred and drags the window", () => {
+    const { container } = render(TitleBar, { onSettings: vi.fn() });
+    const header = container.querySelector("header")!;
+    expect(header.hasAttribute("data-tauri-drag-region")).toBe(true);
+    const title = screen.getByText("Persimmon");
+    expect(title.hasAttribute("data-tauri-drag-region")).toBe(true);
+  });
+
+  it("the gear is a button outside the drag region", async () => {
+    const onSettings = vi.fn();
+    const { container } = render(TitleBar, { onSettings });
+    const gear = screen.getByRole("button", { name: "Settings" });
+    expect(gear.getAttribute("title")).toBe("Settings (⌘,)");
+    const header = container.querySelector("header")!;
+    for (let el: Element | null = gear; el && el !== header; el = el.parentElement) {
+      expect(el.hasAttribute("data-tauri-drag-region"), el.tagName).toBe(false);
+    }
+    await fireEvent.click(gear);
+    expect(onSettings).toHaveBeenCalled();
+  });
+});

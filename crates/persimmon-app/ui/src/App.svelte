@@ -4,6 +4,7 @@
   import { onMount, tick } from "svelte";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import Toolbar from "./components/Toolbar.svelte";
+  import TitleBar from "./components/TitleBar.svelte";
   import QueueRow from "./components/QueueRow.svelte";
   import CombineRow from "./components/CombineRow.svelte";
   import Sidebar from "./components/Sidebar.svelte";
@@ -318,6 +319,7 @@
 <svelte:window onkeydown={onKey} onkeydowncapture={() => { keyboard = true; messages.action(); }}
   onpointerdowncapture={() => { keyboard = false; messages.action(); }} />
 
+<TitleBar onSettings={() => ipc.openSettings()} />
 <div class="window">
   <Sidebar {mode} onMode={chooseMode} preset={settings?.preset ?? null} {presets} onPreset={choosePreset}
     {view} onHistory={() => { view = view === "history" ? "queue" : "history"; refreshHistory(); }}
@@ -391,7 +393,7 @@
 <ConfirmQuit open={confirmQuit} running={rows.filter((r) => r.state === "running").length} rules={quitRules} onCancel={() => (confirmQuit = false)} onQuit={() => ipc.quitNow()} />
 
 <style>
-  .window { height: 100vh; display: flex; }
+  .window { height: calc(100vh - var(--titlebar)); display: flex; }
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .queue { flex: 1; overflow-y: auto; container: queue / inline-size; }
   /* The active row draws the ring; with none yet, the grid does. */

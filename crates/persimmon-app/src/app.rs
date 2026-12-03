@@ -1948,6 +1948,42 @@ mod tests {
     }
 
     #[test]
+    fn the_main_window_has_the_unified_title_bar() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let conf: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("tauri.conf.json")).unwrap())
+                .unwrap();
+        let main = conf["app"]["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["label"] == "main")
+            .unwrap();
+        assert_eq!(main["titleBarStyle"], "Overlay");
+        assert_eq!(main["hiddenTitle"], true);
+        assert_eq!(
+            main["trafficLightPosition"],
+            serde_json::json!({ "x": 16, "y": 24 })
+        );
+        let caps: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("capabilities/main.json")).unwrap(),
+        )
+        .unwrap();
+        let perms: Vec<&str> = caps["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|p| p.as_str())
+            .collect();
+        for p in [
+            "core:window:allow-start-dragging",
+            "core:window:allow-internal-toggle-maximize",
+        ] {
+            assert!(perms.contains(&p), "{p}");
+        }
+    }
+
+    #[test]
     fn help_urls() {
         assert_eq!(
             super::help_url(super::HelpPage::Readme),
