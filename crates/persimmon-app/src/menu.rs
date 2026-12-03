@@ -741,6 +741,43 @@ mod tests {
         assert_eq!(help_page("start"), None);
     }
 
+    /// GitHub's heading slug: lower-case, punctuation other than `-` and
+    /// `_` dropped, spaces to `-`.
+    fn slug(heading: &str) -> String {
+        heading
+            .trim()
+            .to_lowercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-' || *c == '_')
+            .map(|c| if c == ' ' { '-' } else { c })
+            .collect()
+    }
+
+    #[test]
+    fn help_anchors_are_readme_headings() {
+        let readme = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../README.md"),
+        )
+        .unwrap();
+        let slugs: HashSet<String> = readme
+            .lines()
+            .filter_map(|l| l.strip_prefix('#'))
+            .map(|l| slug(l.trim_start_matches('#')))
+            .collect();
+        assert_eq!(slug("Finder's Services"), "finders-services");
+        for anchor in [
+            "keyboard-shortcuts",
+            "the-format-wheel",
+            "finders-services",
+            "installing",
+        ] {
+            assert!(
+                slugs.contains(anchor),
+                "README has no heading for #{anchor}"
+            );
+        }
+    }
+
     #[test]
     fn a_menu_state_reads_from_the_window() {
         let s: MenuState = serde_json::from_str(

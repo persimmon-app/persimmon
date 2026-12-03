@@ -158,6 +158,52 @@ prsm watch ~/Inbox --to webp --then-move ~/Inbox/done   # convert what lands in 
 
 `prsm formats` lists every conversion, and `prsm info <file>` says what a file is and what it can become.
 
+## The app
+
+### Keyboard shortcuts
+
+Every shortcut is in the menu bar too, and each item is greyed out when it doesn't apply.
+
+| Menu | Item | Shortcut |
+|---|---|---|
+| Persimmon | Settings… | ⌘, |
+| Persimmon | Quit Persimmon | ⌘Q |
+| File | Add Files… | ⌘O |
+| File | New Watch Rule… | ⇧⌘N |
+| File | Drop Window | ⌥⌘D |
+| File | Close Window | ⌘W |
+| Edit | Select All (every row, when the queue has focus) | ⌘A |
+| Convert | Convert, Compress, Extract, Combine | ⌃⌘1 – ⌃⌘4 |
+| Convert | The first nine presets | ⌘1 – ⌘9 |
+| Convert | Start | ⌘↩ |
+| Convert | Cancel (the active row, else the first running one) | ⌘. |
+| Convert | Cancel All | ⌥⌘. |
+| Convert | Retry | ⌘R |
+| Convert | Reveal in Finder | ⇧⌘R |
+| Convert | Clear Finished | ⇧⌘K |
+| Convert | Undo Last Batch | ⌥⌘Z |
+| Convert | Scan Now (the watch rule with focus) | ⇧⌘S |
+| Convert | Pause or Resume Rule (the watch rule with focus) | ⇧⌘P |
+| View | Queue | ⌘0 |
+| View | History | ⌘Y |
+| View | Watch Folders | ⇧⌘Y |
+| Window | Minimize | ⌘M |
+
+In the queue, ↑ and ↓ move the selection, ⇧ with them extends it, ⌫ removes the selected rows, and Esc clears the selection.
+
+### The format wheel
+
+Hold ⇧ while dragging files, anywhere, and the formats they can become appear around the pointer. Let go over one and they convert to it; let go in the middle and they go to the queue instead. Esc puts it away. It's off until you turn it on in Settings → Finder & menus (or Convert → Format Wheel). It needs no Accessibility or Input Monitoring access. The first time you turn it on, macOS asks whether Persimmon may send notifications, so a conversion that fails while the window is closed can tell you. Finder's Convert with Persimmon shows the same wheel, whether the ⇧-drag is on or not.
+
+### Finder's Services
+
+In Finder, select files or folders and right-click → Services:
+
+- **Convert with Persimmon** shows the format wheel at the pointer for the selected files. Pick a format and they convert.
+- **Open in Persimmon** adds the files to the queue and brings the window forward.
+
+To show or hide them, or give them a shortcut, open System Settings → Keyboard → Keyboard Shortcuts → Services (Settings → Finder & menus has a button that opens it).
+
 ## Exit codes
 
 `prsm` exits with a stable code for every kind of failure, so scripts can tell them apart. These codes are a public contract: once v0.1.0 ships, a code never changes meaning and is never reused.
