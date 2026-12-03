@@ -1342,7 +1342,9 @@ mod tests {
             serde_json::json!([
                 "allow-add-paths",
                 "allow-apply-preset",
+                "allow-cancel-all",
                 "allow-cancel-row",
+                "allow-clear-finished",
                 "allow-clear-history",
                 "allow-copy-command",
                 "allow-dismiss-card",
@@ -1351,6 +1353,7 @@ mod tests {
                 "allow-history",
                 "allow-new-rule",
                 "allow-notifications",
+                "allow-open-help",
                 "allow-open-notification-settings",
                 "allow-open-settings",
                 "allow-pick-files",
@@ -1370,6 +1373,7 @@ mod tests {
                 "allow-save-rule",
                 "allow-scan-rule",
                 "allow-set-mode",
+                "allow-set-quality",
                 "allow-set-start-at-login",
                 "allow-set-target",
                 "allow-set-wheel",
@@ -1384,7 +1388,9 @@ mod tests {
                 "allow-watch-rules",
                 "allow-watch-targets",
                 "core:event:allow-listen",
-                "core:event:allow-unlisten"
+                "core:event:allow-unlisten",
+                "core:window:allow-start-dragging",
+                "core:window:allow-internal-toggle-maximize",
             ])
         );
     }
@@ -1429,6 +1435,8 @@ mod tests {
             permissions(file),
             serde_json::json!([
                 "allow-drop-paths",
+                "allow-get-settings",
+                "allow-presets",
                 "allow-queue-rows",
                 "core:event:allow-listen",
                 "core:event:allow-unlisten"
@@ -1945,6 +1953,65 @@ mod tests {
         assert!(super::retry_rows(&mut q, &batch, 0, &presets).is_empty());
         assert!(super::retry_rows(&mut q, &batch, 9, &presets).is_empty());
         let _ = std::fs::remove_dir_all(d.parent().unwrap().parent().unwrap());
+    }
+
+    /// Every command a window's page calls is declared to Tauri and allowed
+    /// by that window's capability: with an app manifest, Tauri refuses any
+    /// other, and the dev mock never would.
+    #[test]
+    fn each_window_may_call_every_command_its_page_calls() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap();
+        // ipc.ts: `export const name = (...) => invoke<...>("command"`.
+        let ipc = read("ui/src/lib/ipc.ts");
+        let mut commands = std::collections::HashMap::new();
+        for line in ipc.lines() {
+            let Some(rest) = line.strip_prefix("export const ") else {
+                continue;
+            };
+            let name = rest.split([' ', '=']).next().unwrap();
+            if let Some(i) = line.find("invoke") {
+                let after = &line[i..];
+                if let Some(q) = after.find("(\"") {
+                    let cmd = after[q + 2..].split('"').next().unwrap();
+                    commands.insert(name.to_string(), cmd.to_string());
+                }
+            }
+        }
+        let manifest = read("build.rs");
+        for cmd in commands.values() {
+            assert!(
+                manifest.contains(&format!("\"{cmd}\"")),
+                "{cmd} isn't declared in build.rs"
+            );
+        }
+        for (page, capability) in [
+            ("ui/src/App.svelte", "capabilities/main.json"),
+            ("ui/src/Settings.svelte", "capabilities/settings.json"),
+            ("ui/src/drop.svelte.ts", "capabilities/drop.json"),
+            ("ui/src/wheel.svelte.ts", "capabilities/wheel.json"),
+        ] {
+            let source = read(page);
+            let allowed = permissions(&read(capability));
+            let allowed: Vec<&str> = allowed
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|p| p.as_str())
+                .collect();
+            let mut missing = Vec::new();
+            for (name, cmd) in &commands {
+                let called = source.match_indices(&format!("ipc.{name}")).any(|(i, m)| {
+                    !source[i + m.len()..].starts_with(|c: char| c.is_alphanumeric())
+                });
+                let permission = format!("allow-{}", cmd.replace('_', "-"));
+                if called && !allowed.contains(&permission.as_str()) {
+                    missing.push(permission);
+                }
+            }
+            missing.sort();
+            assert!(missing.is_empty(), "{capability} lacks {missing:?}");
+        }
     }
 
     #[test]

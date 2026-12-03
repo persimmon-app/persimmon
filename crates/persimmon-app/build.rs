@@ -63,6 +63,10 @@ fn main() {
             "notifications",
             "open_notification_settings",
             "open_keyboard_shortcuts",
+            "set_quality",
+            "open_help",
+            "clear_finished",
+            "cancel_all",
         ]);
         tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
             .expect("tauri-build failed");
