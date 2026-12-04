@@ -39,9 +39,17 @@ describe("RuleCard", () => {
     render(RuleCard, { view: view(), ...h });
     await fireEvent.click(screen.getByRole("button", { name: /Remove/ }));
     expect(h.onRemove).not.toHaveBeenCalled();
-    expect(screen.getByText("Stop watching ~/Inbox? Files there stay as they are.")).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Stop watching" }));
     expect(h.onRemove).toHaveBeenCalledWith("r1");
+  });
+
+  it("removing a rule asks with a title", async () => {
+    render(RuleCard, { view: view(), ...handlers() });
+    await fireEvent.click(screen.getByRole("button", { name: /Remove/ }));
+    const dialog = screen.getByRole("dialog", { name: "Stop watching ~/Inbox?" });
+    expect(dialog.querySelector("h2")?.textContent).toBe("Stop watching ~/Inbox?");
+    expect(screen.getByText("Files there stay as they are.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stop watching" }).classList.contains("destructive")).toBe(true);
   });
 
   it("says why it can't read its folder, and how to fix it", () => {

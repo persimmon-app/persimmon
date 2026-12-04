@@ -2,6 +2,7 @@
 <!-- One watch rule (canvas "Watch folders"; spec D2): its switch, its line and its command. -->
 <script lang="ts">
   import Button from "./Button.svelte";
+  import Dialog from "./Dialog.svelte";
   import Switch from "./Switch.svelte";
   import { failedLine, statusLine } from "../lib/watch";
   import type { RuleView } from "../lib/types";
@@ -10,7 +11,7 @@
     view: RuleView; onToggle: (id: string, on: boolean) => void; onCopy: (id: string) => void;
     onEdit: (id: string) => void; onScan: (id: string) => void; onRemove: (id: string) => void;
   } = $props();
-  let confirm: HTMLDialogElement | undefined = $state();
+  let confirming = $state(false);
   const converting = $derived(view.status.state === "converting");
   const fix = $derived(view.status.state === "unreadable" ? view.status.error.fix : null);
   const failed = $derived(failedLine(view));
@@ -35,15 +36,11 @@
   <div class="actions">
     <Button variant="text" size="small" ariaLabel="Edit the rule for {view.folderLabel}" onclick={() => onEdit(view.id)}>Edit</Button>
     <Button variant="text" size="small" ariaLabel="Scan now: {view.folderLabel}" onclick={() => onScan(view.id)}>Scan now</Button>
-    <Button variant="text" size="small" ariaLabel="Remove the rule for {view.folderLabel}" onclick={() => confirm?.showModal()}>Remove</Button>
+    <Button variant="text" size="small" ariaLabel="Remove the rule for {view.folderLabel}" onclick={() => (confirming = true)}>Remove</Button>
   </div>
-  <dialog bind:this={confirm} aria-label="Remove rule">
-    <p>Stop watching {view.folderLabel}? Files there stay as they are.</p>
-    <div class="buttons">
-      <Button size="toolbar" onclick={() => confirm?.close()}>Cancel</Button>
-      <Button variant="destructive" size="toolbar" onclick={() => { confirm?.close(); onRemove(view.id); }}>Stop watching</Button>
-    </div>
-  </dialog>
+  <Dialog open={confirming} title="Stop watching {view.folderLabel}?" message="Files there stay as they are."
+    action="Stop watching" destructive onCancel={() => (confirming = false)}
+    onAction={() => { confirming = false; onRemove(view.id); }} />
 </article>
 
 <style>
@@ -58,7 +55,4 @@
   .command { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
   code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
   .actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
-  .buttons { display: flex; justify-content: flex-end; gap: var(--space-2); }
-  dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-card); padding: var(--space-5); max-width: 380px; }
-  dialog::backdrop { background: var(--backdrop); }
 </style>

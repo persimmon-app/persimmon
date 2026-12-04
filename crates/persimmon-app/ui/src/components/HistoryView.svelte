@@ -2,6 +2,7 @@
 <!-- History (canvas "History"; spec D3): 30 days of batches, search, filters, undo. -->
 <script lang="ts">
   import Button from "./Button.svelte";
+  import Dialog from "./Dialog.svelte";
   import HistoryBatch from "./HistoryBatch.svelte";
   import type { BatchView, HistoryFilter, UndoReport } from "../lib/types";
 
@@ -56,14 +57,11 @@
   <footer>
     <span>Undo moves the files a batch made to the Trash</span>
     <span class="spacer"></span>
-    {#if confirming}
-      <span>Clear all history? Files stay where they are.</span>
-      <Button variant="text" size="small" onclick={() => { confirming = false; onClear(); }}>Clear</Button>
-      <Button variant="text" size="small" onclick={() => (confirming = false)}>Cancel</Button>
-    {:else}
-      <Button variant="text" size="small" onclick={() => (confirming = true)}>Clear history…</Button>
-    {/if}
+    <Button variant="text" size="small" onclick={() => (confirming = true)}>Clear history…</Button>
   </footer>
+  <Dialog open={confirming} title="Clear History?" message="Batches are forgotten; the files they made stay where they are."
+    action="Clear History" destructive onCancel={() => (confirming = false)}
+    onAction={() => { confirming = false; onClear(); }} />
 </section>
 
 <style>

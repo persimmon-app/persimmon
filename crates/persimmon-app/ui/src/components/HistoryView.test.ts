@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/svelte";
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
 import HistoryView from "./HistoryView.svelte";
 import { NOW, batch } from "../test/fixtures";
 
@@ -41,8 +44,17 @@ describe("HistoryView", () => {
     expect(screen.getByText("Undo moves the files a batch made to the Trash")).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Clear history…" }));
     expect(h.onClear).not.toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Clear History" }));
     expect(h.onClear).toHaveBeenCalled();
+  });
+
+  it("clearing History asks in a dialog", async () => {
+    show();
+    await fireEvent.click(screen.getByRole("button", { name: "Clear history…" }));
+    const dialog = screen.getByRole("dialog", { name: "Clear History?" });
+    expect(dialog.querySelector("h2")?.textContent).toBe("Clear History?");
+    expect(screen.getByText("Batches are forgotten; the files they made stay where they are.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Clear History" }).classList.contains("destructive")).toBe(true);
   });
 
   it("lists what undo left alone", () => {

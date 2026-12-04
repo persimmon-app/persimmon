@@ -25,4 +25,12 @@ describe("ConfirmQuit", () => {
     render(ConfirmQuit, { open: true, running: 2, rules: 1, onCancel: vi.fn(), onQuit: vi.fn() });
     expect(screen.getByText("2 conversions are running. Quit and cancel them? Watch folders stop too.")).toBeTruthy();
   });
+
+  it("the quit question has a title", () => {
+    render(ConfirmQuit, { open: true, running: 1, onCancel: vi.fn(), onQuit: vi.fn() });
+    const dialog = screen.getByRole("dialog", { name: "Quit Persimmon?" });
+    expect(dialog.querySelector("h2")?.textContent).toBe("Quit Persimmon?");
+    expect(screen.getByText("A conversion is running. Quit and cancel it?")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Quit" }).classList.contains("destructive")).toBe(true);
+  });
 });
