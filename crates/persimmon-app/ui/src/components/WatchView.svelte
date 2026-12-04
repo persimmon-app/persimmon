@@ -4,12 +4,14 @@
   import RuleCard from "./RuleCard.svelte";
   import type { PresetView, RuleView } from "../lib/types";
 
-  let { views, presets = [], startAtLogin, loginError = null, onFocusRule = () => {}, onEdit, onToggle, onCopy, onScan, onRemove, onStartAtLogin }: {
+  let { views, presets = [], startAtLogin, loginError = null, onFocusRule = () => {}, onEdit, onToggle, onCopy, onScan, onRemove, onStartAtLogin,
+    onOpenPrivacy = () => {}, onChooseFolder = () => {}, onShowFailure = () => {} }: {
     views: RuleView[]; presets?: Pick<PresetView, "id" | "name">[]; startAtLogin: boolean; loginError?: string | null;
     /** The rule with focus, for the Convert menu's Scan Now and Pause/Resume. */
     onFocusRule?: (id: string | null) => void;
     onEdit: (id: string) => void; onToggle: (id: string, on: boolean) => void;
     onCopy: (id: string) => void; onScan: (id: string) => void; onRemove: (id: string) => void;
+    onOpenPrivacy?: () => void; onChooseFolder?: (id: string) => void; onShowFailure?: (name: string) => void;
     onStartAtLogin: (on: boolean) => void;
   } = $props();
   /** Cards opened or folded by hand; the rest are open while in trouble. */
@@ -34,7 +36,7 @@
       <div class="rule" tabindex="-1" onpointerdown={grab} onfocusin={() => onFocusRule(v.id)}
         onfocusout={(e) => { if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) onFocusRule(null); }}>
         <RuleCard view={v} preset={presetName(v.preset)} expanded={isOpen(v)} onExpand={(open) => (folded[v.id] = open)}
-          {onToggle} {onCopy} {onEdit} {onScan} {onRemove} />
+          {onToggle} {onCopy} {onEdit} {onScan} {onRemove} {onOpenPrivacy} {onChooseFolder} {onShowFailure} />
       </div>
     {/each}
   </div>

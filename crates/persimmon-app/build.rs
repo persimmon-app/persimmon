@@ -62,6 +62,7 @@ fn main() {
             "set_start_at_login",
             "notifications",
             "open_notification_settings",
+            "open_privacy_settings",
             "open_keyboard_shortcuts",
             "set_quality",
             "open_help",

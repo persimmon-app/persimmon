@@ -21,6 +21,7 @@
     "allow-notifications",
     "allow-open-help",
     "allow-open-notification-settings",
+    "allow-open-privacy-settings",
     "allow-open-settings",
     "allow-pick-files",
     "allow-pick-watch-folder",

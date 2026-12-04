@@ -1131,7 +1131,8 @@ pub fn run() {
             watching::copy_command,
             watching::set_start_at_login,
             watching::notifications,
-            watching::open_notification_settings
+            watching::open_notification_settings,
+            watching::open_privacy_settings
         ])
         .build(tauri::generate_context!())
         .expect("Persimmon couldn't start");
@@ -1318,6 +1319,7 @@ mod tests {
                 "allow-notifications",
                 "allow-open-help",
                 "allow-open-notification-settings",
+                "allow-open-privacy-settings",
                 "allow-open-settings",
                 "allow-pick-files",
                 "allow-pick-watch-folder",

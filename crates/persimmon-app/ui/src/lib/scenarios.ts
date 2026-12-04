@@ -103,10 +103,10 @@ const WATCH_RULES = (): RuleView[] => [
   view({ id: "a", folder: "/Users/me/Inbox", folderLabel: "~/Inbox", today: 24 }, { id: "a", state: "watching" }),
   view({ id: "b", folder: "/Users/me/Footage", folderLabel: "~/Footage", target: "mp4" }, { id: "b", state: "converting", done: 3, total: 7, burstDone: 3 } as never),
   view({ id: "c", folder: "/Volumes/Card/DCIM", folderLabel: "/Volumes/Card/DCIM" }, { id: "c", state: "missing" }),
-  view({ id: "d", folder: "/Users/me/Downloads/in", folderLabel: "~/Downloads/in" }, { id: "d", state: "unreadable", error: { code: "UNSUPPORTED_INPUT", file: "/Users/me/Downloads/in", reason: "Persimmon can't read this folder", fix: "Allow it in System Settings → Privacy & Security → Files and Folders." } } as never),
-  view({ id: "e", folder: "/Users/me/Shared", folderLabel: "~/Shared" }, { id: "e", state: "unreadable", error: { code: "INTERNAL", file: "/Users/me/Shared", reason: "too many open files", fix: RULE_FIX } } as never),
+  view({ id: "d", folder: "/Users/me/Downloads/in", folderLabel: "~/Downloads/in" }, { id: "d", state: "unreadable", error: { code: "UNSUPPORTED_INPUT", file: "/Users/me/Downloads/in", reason: "Persimmon can’t read this folder", fix: "Allow it in System Settings → Privacy & Security → Files and Folders." } } as never),
+  view({ id: "e", folder: "/Users/me/Shared", folderLabel: "~/Shared" }, { id: "e", state: "unreadable", error: { code: "INTERNAL", file: "/Users/me/Shared", reason: "Couldn’t watch this folder: too many open files", fix: RULE_FIX } } as never),
   view({ id: "f", folder: "/Users/me/Old", folderLabel: "~/Old", enabled: false }, { id: "f", state: "paused" }),
-  view({ id: "g", folder: "/Users/me/Scans", folderLabel: "~/Scans", today: 5 }, { id: "g", state: "watching", lastFailed: { name: "scan.tif", reason: "it's damaged" } }),
+  view({ id: "g", folder: "/Users/me/Scans", folderLabel: "~/Scans", today: 5 }, { id: "g", state: "watching", lastFailed: { name: "scan.tif", reason: "it’s damaged", at: NOW - 3_600 } }),
   view({ id: "h", folder: "/Users/me/Exports", folderLabel: "~/Exports" }, { id: "h", state: "watching", note: "Couldn't read what this rule had converted, so files already here were left alone" }),
 ];
 

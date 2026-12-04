@@ -41,18 +41,31 @@ export function ruleSummary(v: RuleView, preset: string | null): string {
   return [`${patterns} → ${v.target.toUpperCase()}`, preset, today(v.today)].filter(Boolean).join(" · ");
 }
 
-/** The last file the rule couldn't convert, if any. */
+/** The last file the rule couldn't convert, if any (UI-39). */
 export function failedLine(v: RuleView): string | null {
   const f = v.status.lastFailed;
-  return f ? `Last failed: ${f.name} — ${f.reason}` : null;
+  if (!f) return null;
+  const at = new Date(f.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return `Last failed at ${at}: ${f.name} — ${f.reason}`;
 }
 
-/** "2 active · 24 files today", over every rule. */
+/** A rule that is on but can't watch its folder (UI-39). */
+export function stopped(v: RuleView): boolean {
+  return v.status.state === "missing" || v.status.state === "unreadable";
+}
+
+/** Rules that are on and working: the sidebar's badge (UI-39). */
+export function workingRules(views: RuleView[]): number {
+  return views.filter((v) => v.enabled && !stopped(v)).length;
+}
+
+/** "2 active · 1 needs attention · 24 files today", over every rule. */
 export function summary(views: RuleView[]): string {
   if (!views.length) return "No rules yet";
-  const active = views.filter((v) => v.enabled).length;
+  const attention = views.filter((v) => v.enabled && stopped(v)).length;
   const n = views.reduce((sum, v) => sum + v.today, 0);
-  return `${active} active · ${today(n, "no files today")}`;
+  return [`${workingRules(views)} active`, attention ? `${attention} needs attention` : null, today(n, "no files today")]
+    .filter(Boolean).join(" · ");
 }
 
 /** Local midnight of `now`, in Unix seconds: where "today" starts. */

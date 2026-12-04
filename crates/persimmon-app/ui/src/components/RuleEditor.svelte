@@ -6,8 +6,11 @@
   import { badge } from "../lib/format";
   import type { FormatId, PresetView, Rule, RuleDraftView, Shown } from "../lib/types";
 
-  let { draft, isNew, targets, presets, onDraft, onDefaults, onChoose, onSave, onCancel }: {
-    draft: RuleDraftView; isNew: boolean; targets: FormatId[]; presets: PresetView[];
+  let { draft, isNew, askFolder = false, targets, presets, onDraft, onDefaults, onChoose, onSave, onCancel }: {
+    draft: RuleDraftView; isNew: boolean;
+    /** Opened from a stopped rule's "Choose another folder…": ask at once. */
+    askFolder?: boolean;
+    targets: FormatId[]; presets: PresetView[];
     /** The rule as it stands: its `prsm watch` line, and how many files
      * already in its folder it would match. */
     onDraft: (rule: Rule) => Promise<RuleDraftView>;
@@ -35,7 +38,10 @@
   // svelte-ignore state_referenced_locally
   let count = $state(draft.existing);
 
-  onMount(() => dialog?.showModal());
+  onMount(() => {
+    dialog?.showModal();
+    if (askFolder) choose("folder");
+  });
 
   $effect(() => {
     const snapshot = $state.snapshot(rule);

@@ -116,4 +116,12 @@ describe("RuleEditor", () => {
     await flush();
     expect(screen.getByLabelText("Also convert the 5 files already here")).toBeTruthy();
   });
+
+  it("Choose another folder… asks for the folder first", async () => {
+    const p = props({ isNew: false, askFolder: true, onChoose: vi.fn().mockResolvedValue("/Users/me/Elsewhere") });
+    render(RuleEditor, p);
+    await flush();
+    expect(p.onChoose).toHaveBeenCalledWith("folder");
+    expect(screen.getByText("/Users/me/Elsewhere")).toBeTruthy();
+  });
 });

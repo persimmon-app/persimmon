@@ -5,26 +5,33 @@
 <script lang="ts">
   import Button from "./Button.svelte";
   import Dialog from "./Dialog.svelte";
+  import Icon from "./Icon.svelte";
   import RuleChip from "./RuleChip.svelte";
   import Switch from "./Switch.svelte";
-  import { failedLine, ruleSummary, statusLine } from "../lib/watch";
+  import { failedLine, ruleSummary, statusLine, stopped } from "../lib/watch";
   import type { RuleView } from "../lib/types";
 
-  let { view, preset = null, expanded = false, onExpand = () => {}, onToggle, onCopy, onEdit, onScan, onRemove }: {
+  let { view, preset = null, expanded = false, onExpand = () => {}, onToggle, onCopy, onEdit, onScan, onRemove,
+    onOpenPrivacy = () => {}, onChooseFolder = () => {}, onShowFailure = () => {} }: {
     view: RuleView;
     /** The rule's preset by name, if it has one. */
     preset?: string | null;
     expanded?: boolean; onExpand?: (open: boolean) => void;
     onToggle: (id: string, on: boolean) => void; onCopy: (id: string) => void;
     onEdit: (id: string) => void; onScan: (id: string) => void; onRemove: (id: string) => void;
+    /** The fixes a stopped rule offers (UI-39). */
+    onOpenPrivacy?: () => void; onChooseFolder?: (id: string) => void;
+    /** History, searched for the file that last failed. */
+    onShowFailure?: (name: string) => void;
   } = $props();
   let confirming = $state(false);
-  const converting = $derived(view.status.state === "converting");
-  const fix = $derived(view.status.state === "unreadable" ? view.status.error.fix : null);
+  /** Which fixes a stopped rule offers: none while it waits for its folder. */
+  const fixes = $derived(view.status.state !== "unreadable" ? null
+    : view.status.error.code === "UNSUPPORTED_INPUT" ? "privacy" : "retry");
   const failed = $derived(failedLine(view));
 </script>
 
-<article class="rule" class:converting aria-label="Watch rule for {view.folderLabel}">
+<article class="rule" aria-label="Watch rule for {view.folderLabel}">
   <div class="head">
     <span class="folder">{view.folderLabel}</span>
     <span class="summary" title={ruleSummary(view, preset)}>{ruleSummary(view, preset)}</span>
@@ -36,9 +43,24 @@
   </div>
   {#if expanded}
     <div class="body">
-      <p class="line">{statusLine(view)}</p>
-      {#if fix}<p class="fix">{fix}</p>{/if}
-      {#if failed}<p class="failed">{failed}</p>{/if}
+      {#if stopped(view)}
+        <p class="reason"><Icon name="error" size={14} /><span>{statusLine(view)}</span></p>
+        {#if fixes}
+          <div class="fixes" role="group" aria-label="Fix {view.folderLabel}">
+            {#if fixes === "privacy"}
+              <Button size="small" onclick={onOpenPrivacy}>Open Privacy & Security</Button>
+            {:else}
+              <Button size="small" onclick={() => onScan(view.id)}>Scan now</Button>
+              <Button size="small" onclick={() => onChooseFolder(view.id)}>Choose another folder…</Button>
+            {/if}
+          </div>
+        {/if}
+      {/if}
+      {#if failed && view.status.lastFailed}
+        {@const name = view.status.lastFailed.name}
+        <p class="reason"><Icon name="error" size={14} /><span>{failed}</span>
+          <Button variant="text" size="small" onclick={() => onShowFailure(name)}>Show in History</Button></p>
+      {/if}
       {#if view.status.note}<p class="note">{view.status.note}</p>{/if}
       <div class="command">
         <code class="ellipsis" title={view.command}>{view.command}</code>
@@ -74,9 +96,11 @@
   .chev.open { transform: rotate(90deg); }
   @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
   .body { margin-top: var(--space-1); }
-  .line, .fix, .failed, .note { margin: var(--space-1) 0 0; font-size: var(--text-meta); color: var(--muted); }
-  .converting .line { color: var(--accent-text); }
-  .fix, .failed { color: var(--error-text); }
+  .reason, .note { margin: var(--space-1) 0 0; font-size: var(--text-meta); }
+  .reason { display: flex; align-items: center; gap: var(--space-1); color: var(--text); }
+  .reason :global(svg) { flex-shrink: 0; color: var(--error-text); }
+  .note { color: var(--muted); }
+  .fixes { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
   .command { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
   code { font-family: var(--font-data); font-size: var(--text-meta); color: var(--muted); }
   .ellipsis { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -299,10 +299,36 @@ pub(crate) fn notifications() -> &'static str {
     }
 }
 
+/// System Settings → Privacy & Security → Files and Folders, where a rule's
+/// folder is allowed (UI-39).
+pub(crate) const PRIVACY_FILES: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders";
+
+#[tauri::command]
+pub(crate) fn open_privacy_settings() -> bool {
+    std::process::Command::new("/usr/bin/open")
+        .arg(PRIVACY_FILES)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 #[tauri::command]
 pub(crate) fn open_notification_settings() -> bool {
     std::process::Command::new("/usr/bin/open")
         .arg("x-apple.systempreferences:com.apple.Notifications-Settings.extension")
         .status()
         .is_ok_and(|s| s.success())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_privacy_pane_url() {
+        assert_eq!(
+            PRIVACY_FILES,
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"
+        );
+    }
 }

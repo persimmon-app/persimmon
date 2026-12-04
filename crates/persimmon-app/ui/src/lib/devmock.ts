@@ -82,6 +82,7 @@ function commandsFor(s: Scenario): Record<string, (a: Record<string, unknown>) =
     copy_command: () => true,
     notifications: () => s.notifications,
     open_notification_settings: () => true,
+    open_privacy_settings: () => true,
   };
 }
 

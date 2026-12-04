@@ -107,6 +107,24 @@ pub enum WatchState {
 pub struct Failure {
     pub name: String,
     pub reason: String,
+    /// When, in Unix seconds (UI-39's "Last failed at 14:02").
+    pub at: u64,
+    /// The file, so the failure clears once it converts or is gone.
+    #[serde(skip)]
+    pub path: PathBuf,
+}
+
+impl Failure {
+    fn now(path: &Path, reason: String) -> Failure {
+        Failure {
+            name: name_of(path),
+            reason,
+            at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs()),
+            path: path.to_path_buf(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -146,12 +164,16 @@ fn start_state(e: &Error, folder: &Path) -> WatchState {
             error: app_error(ErrorCode::UnsupportedInput, folder, CANT_READ, Some(ALLOW)),
         },
         _ => WatchState::Unreadable {
-            error: Shown {
-                file: Some(folder.to_path_buf()),
-                fix: Some(RULE_FIX.to_string()),
-                // A rule's fix is Scan now or another folder, not a row's.
-                action: None,
-                ..shown(e)
+            error: {
+                let raw = shown(e);
+                Shown {
+                    file: Some(folder.to_path_buf()),
+                    reason: format!("Couldn\u{2019}t watch this folder: {}", raw.reason),
+                    fix: Some(RULE_FIX.to_string()),
+                    // A rule's fix is Scan now or another folder, not a row's.
+                    action: None,
+                    ..raw
+                }
             },
         },
     }
@@ -508,6 +530,12 @@ impl Shared {
                 record.prune(watcher.root());
                 let _ = record.save();
             }
+            // A failed file that has gone takes its failure with it.
+            self.update(rs, |s| {
+                if s.last_failed.as_ref().is_some_and(|f| !f.path.exists()) {
+                    s.last_failed = None;
+                }
+            });
             self.update(rs, |s| {
                 if !matches!(s.state, WatchState::Converting { .. }) {
                     s.state = WatchState::Watching;
@@ -645,20 +673,14 @@ impl Shared {
             let _ = record.save();
         }
         let mut failure = match &outcome {
-            ItemOutcome::Failed { error } => Some(Failure {
-                name: name_of(path),
-                reason: error.reason.clone(),
-            }),
+            ItemOutcome::Failed { error } => Some(Failure::now(path, error.reason.clone())),
             _ => None,
         };
         let moved = match (&outcome, &spec.done) {
             (ItemOutcome::Done, Some(done)) => match move_original(path, &root, done) {
                 Ok(m) => Some(MovedOriginal::from_core(&m)),
                 Err(e) => {
-                    failure = Some(Failure {
-                        name: name_of(path),
-                        reason: shown(&e).reason,
-                    });
+                    failure = Some(Failure::now(path, shown(&e).reason));
                     None
                 }
             },
@@ -705,6 +727,9 @@ impl Shared {
             s.state = WatchState::Converting { done, total };
             if failure.is_some() {
                 s.last_failed = failure;
+            } else if s.last_failed.as_ref().is_some_and(|f| f.path == path) {
+                // The file that failed has converted since.
+                s.last_failed = None;
             }
         });
     }
@@ -760,7 +785,7 @@ mod tests {
                 *n += 1;
                 *n
             };
-            if name.starts_with("bad") {
+            if name.starts_with("bad") || (name.starts_with("flaky") && n == 1) {
                 return Err(Error::new(ErrorCode::CorruptInput, "it's damaged").with_file(input));
             }
             if name.starts_with("lag") && n == 1 {
@@ -1191,6 +1216,67 @@ mod tests {
     }
 
     #[test]
+    fn a_raw_start_error_is_wrapped() {
+        let WatchState::Unreadable { error } = start_state(
+            &Error::new(ErrorCode::Internal, "too many open files"),
+            Path::new("/x/in"),
+        ) else {
+            panic!("not unreadable")
+        };
+        assert_eq!(
+            error.reason,
+            "Couldn\u{2019}t watch this folder: too many open files"
+        );
+    }
+
+    fn unix_now() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    }
+
+    #[test]
+    fn last_failed_has_a_time_and_clears_when_the_file_converts() {
+        let r = rig("failed-clears");
+        let w = r.runner();
+        w.apply(vec![r.running(&r.rule())]);
+        r.png("flaky.png");
+        wait("flaky failed", || {
+            w.statuses()
+                .first()
+                .is_some_and(|s| s.last_failed.is_some())
+        });
+        let at = w.statuses()[0].last_failed.as_ref().unwrap().at;
+        assert!(at.abs_diff(unix_now()) <= 5, "at {at}");
+        let mut bytes = persimmon_corpus::PNG_1X1.to_vec();
+        bytes.extend_from_slice(b"fixed");
+        r.put("flaky.png", &bytes);
+        wait("flaky converted", || r.results() == ["flaky.webp"]);
+        wait("the failure cleared", || {
+            w.statuses()[0].last_failed.is_none()
+        });
+    }
+
+    #[test]
+    fn last_failed_clears_when_its_file_is_gone() {
+        let r = rig("failed-gone");
+        let w = r.runner();
+        w.apply(vec![r.running(&r.rule())]);
+        let bad = r.png("bad.png");
+        wait("bad failed", || {
+            w.statuses()
+                .first()
+                .is_some_and(|s| s.last_failed.is_some())
+        });
+        std::fs::remove_file(bad).unwrap();
+        w.scan("r1");
+        wait("the failure cleared", || {
+            w.statuses()[0].last_failed.is_none()
+        });
+    }
+
+    #[test]
     fn an_unexpected_start_error_offers_a_rule_fix() {
         let folder = Path::new("/x/in");
         let WatchState::Unreadable { error } = start_state(
@@ -1318,7 +1404,7 @@ mod tests {
             unreachable!()
         };
         set(0o755);
-        assert_eq!(error.reason, "Persimmon can't read this folder");
+        assert_eq!(error.reason, "Persimmon can’t read this folder");
         assert_eq!(
             error.fix.as_deref(),
             Some("Allow Persimmon in System Settings → Privacy & Security → Files and Folders")

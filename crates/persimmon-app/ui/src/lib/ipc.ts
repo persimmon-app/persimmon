@@ -108,6 +108,7 @@ export const copyCommand = (id: string) => invoke<boolean>("copy_command", { id 
 export const setStartAtLogin = (on: boolean) => invoke<SettingsView>("set_start_at_login", { on });
 export const notifications = () => invoke<NotificationsState>("notifications");
 export const openNotificationSettings = () => invoke<boolean>("open_notification_settings");
+export const openPrivacySettings = () => invoke<boolean>("open_privacy_settings");
 export const onWatch = (f: () => void): Promise<UnlistenFn> => listen("watch", () => f());
 /** A notification's Undo: show this batch in History. */
 export const onShowBatch = (f: (id: string) => void): Promise<UnlistenFn> => listen<string>("show-batch", (e) => f(e.payload));

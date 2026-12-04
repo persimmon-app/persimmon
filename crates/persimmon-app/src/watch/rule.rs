@@ -172,7 +172,7 @@ pub fn newly_matched(old: &WatchSpec, new: &WatchSpec) -> Vec<PathBuf> {
         .collect()
 }
 
-pub(crate) const CANT_READ: &str = "Persimmon can't read this folder";
+pub(crate) const CANT_READ: &str = "Persimmon can’t read this folder";
 pub(crate) const ALLOW: &str =
     "Allow Persimmon in System Settings → Privacy & Security → Files and Folders";
 
@@ -575,7 +575,7 @@ mod tests {
         let r = draft(&reg(), folder.clone(), FormatId::Webp);
         let e = check(&r, &[], &presets(&d), &reg()).unwrap_err();
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(e.reason, "Persimmon can't read this folder");
+        assert_eq!(e.reason, "Persimmon can’t read this folder");
         assert_eq!(
             e.fix.as_deref(),
             Some("Allow Persimmon in System Settings → Privacy & Security → Files and Folders")

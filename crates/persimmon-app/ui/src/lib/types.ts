@@ -202,7 +202,8 @@ export type WatchState =
 export type RuleStatus = {
   id: string;
   burstDone: number;
-  lastFailed: { name: string; reason: string } | null;
+  /** `at` is when, in Unix seconds. */
+  lastFailed: { name: string; reason: string; at: number } | null;
   note: string | null;
 } & WatchState;
 

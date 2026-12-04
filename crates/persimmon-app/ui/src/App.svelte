@@ -16,7 +16,7 @@
   import HistoryView from "./components/HistoryView.svelte";
   import WatchView from "./components/WatchView.svelte";
   import RuleEditor from "./components/RuleEditor.svelte";
-  import { midnight, summary } from "./lib/watch";
+  import { midnight, summary, workingRules } from "./lib/watch";
   import HistoryToolbar from "./components/HistoryToolbar.svelte";
   import WatchToolbar from "./components/WatchToolbar.svelte";
   import * as ipc from "./lib/ipc";
@@ -57,10 +57,11 @@
   let view: "queue" | "history" | "watch" = $state("queue");
   let rules: RuleView[] = $state([]);
   let notifications: NotificationsState = $state("allowed");
-  let editor: { draft: RuleDraftView; isNew: boolean } | null = $state(null);
+  let editor: { draft: RuleDraftView; isNew: boolean; askFolder?: boolean } | null = $state(null);
   let watchTargets: FormatId[] = $state([]);
   let loginError: string | null = $state(null);
-  const activeRules = $derived(rules.filter((r) => r.enabled).length);
+  /** Rules on and working: one that can't watch its folder isn't counted (UI-39). */
+  const activeRules = $derived(workingRules(rules));
   let batches: BatchView[] = $state([]);
   let historyText = $state("");
   let historyFilter: HistoryFilter = $state("all");
@@ -191,13 +192,13 @@
     editor = { draft: await ipc.newRule(folder, target), isNew: true };
   }
 
-  async function editRule(id: string) {
+  async function editRule(id: string, askFolder = false) {
     const v = rules.find((r) => r.id === id);
     if (!v) return;
     watchTargets = await ipc.watchTargets();
     const rule: Rule = { id: v.id, folder: v.folder, target: v.target, preset: v.preset, patterns: v.patterns, results: v.results,
       done: v.done, recursive: v.recursive, settle: v.settle, notifyEach: v.notifyEach, enabled: v.enabled };
-    editor = { draft: { rule, command: v.command, existing: 0 }, isNew: false };
+    editor = { draft: { rule, command: v.command, existing: 0 }, isNew: false, askFolder };
   }
 
   async function saveRule(rule: Rule, existing: boolean): Promise<Shown | null> {
@@ -397,6 +398,9 @@
         onCopy={(id) => ipc.copyCommand(id).then((ok) => { if (ok) messages.show({ kind: "confirmation", text: "Command copied" }); })}
         onScan={(id) => ipc.scanRule(id)}
         onRemove={async (id) => (rules = await ipc.removeRule(id))}
+        onOpenPrivacy={() => ipc.openPrivacySettings()}
+        onChooseFolder={(id) => editRule(id, true)}
+        onShowFailure={(name) => { historyText = name; historyFilter = "all"; focusBatch = null; view = "history"; refreshHistory(); }}
         onStartAtLogin={startAtLogin} />
     {:else if view === "history"}
       <HistoryView {batches} text={historyText} filter={historyFilter} {report} focus={focusBatch}
@@ -447,7 +451,7 @@
   </div>
 </div>
 {#if editor}
-  <RuleEditor draft={editor.draft} isNew={editor.isNew} targets={watchTargets} {presets}
+  <RuleEditor draft={editor.draft} isNew={editor.isNew} askFolder={editor.askFolder ?? false} targets={watchTargets} {presets}
     onDraft={(r) => ipc.ruleDraft(r)} onDefaults={(t) => ipc.watchPatterns(t)}
     onChoose={() => ipc.pickWatchFolder()} onSave={saveRule} onCancel={() => (editor = null)} />
 {/if}
