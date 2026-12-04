@@ -71,12 +71,19 @@ pub(super) fn notifier(app: &AppHandle) -> Arc<MacNotifier> {
             // History at that batch (spec D9, UI-37).
             notes::Action::Undo | notes::Action::History => {
                 show_main(&app);
-                let _ = app.emit_to("main", "show-batch", id);
+                let _ = app.emit_to("main", "show-batch", batch_of(&id));
             }
             notes::Action::Open => super::open_row(&app, &id),
         });
     }
     notifier
+}
+
+/// The batch a notification's id names: a watch rule's note for one file
+/// adds `/n` to its burst's batch id, and History shows that batch once
+/// the burst lands.
+fn batch_of(id: &str) -> &str {
+    id.split('/').next().unwrap_or(id)
 }
 
 pub(super) fn runner(
@@ -334,6 +341,15 @@ pub(crate) fn open_notification_settings() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A watch rule's note for one file names its burst's batch, then
+    /// the file: Show in History opens the batch (UI-37).
+    #[test]
+    fn a_files_note_leads_to_its_batch() {
+        assert_eq!(batch_of("w1796400000-3/2"), "w1796400000-3");
+        assert_eq!(batch_of("w1796400000-3"), "w1796400000-3");
+        assert_eq!(batch_of("b42"), "b42");
+    }
 
     #[test]
     fn the_privacy_pane_url() {

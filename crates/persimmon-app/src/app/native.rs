@@ -17,7 +17,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use super::{AppState, attention, change_settings, emit_note, emit_rows, lock, show_main, wheel};
 use crate::history::{Batch, Source};
 use crate::notice::{Notice, NoticeKind};
-use crate::queue::{Queue, ReceiveFailure, Received, Recipe, RowState, RowView};
+use crate::queue::{Queue, ReceiveFailure, Received, Recipe, RowId, RowState, RowView};
 use crate::watch::burst::{counts, failed_line};
 
 /// After this long, a file still coming from Photos is downloading from
@@ -86,6 +86,22 @@ pub(super) fn held_notice(name: &str, origin: Origin) -> Notice {
         kind: NoticeKind::Open,
         reveal: None,
     }
+}
+
+/// The one notice for files from `origin` that wait for a format, and the
+/// row it points at: one file by its name, more by their count, pointing
+/// at the first. `None` when none wait.
+pub(super) fn held_attention(held: &[(RowId, String)], origin: Origin) -> Option<(RowId, Notice)> {
+    let (first, name) = held.first()?;
+    let notice = if held.len() == 1 {
+        held_notice(name, origin)
+    } else {
+        Notice {
+            body: format!("{} files are waiting for a format", held.len()),
+            ..held_notice(name, origin)
+        }
+    };
+    Some((*first, notice))
 }
 
 /// A promised file that never came (UI-34, UI-46).
@@ -385,6 +401,22 @@ mod tests {
     use super::*;
     use crate::history::{Batch, Item, ItemOutcome, Source};
     use persimmon_core::error::ErrorCode;
+
+    /// Held files ask for attention once: one file by its name, more by
+    /// their count, pointing at the first (UI-34).
+    #[test]
+    fn held_files_ask_once() {
+        assert!(held_attention(&[], Origin::Wheel).is_none());
+        let (id, one) = held_attention(&[(4, "song.mp3".into())], Origin::Wheel).unwrap();
+        assert_eq!(id, 4);
+        assert_eq!(one.body, "song.mp3 is waiting for a format");
+        assert_eq!(one.subtitle, "Wheel");
+        let many: Vec<(RowId, String)> = (7..27).map(|i| (i, format!("{i}.mp3"))).collect();
+        let (id, note) = held_attention(&many, Origin::Wheel).unwrap();
+        assert_eq!(id, 7);
+        assert_eq!(note.body, "20 files are waiting for a format");
+        assert_eq!(note.kind, NoticeKind::Open);
+    }
 
     /// A batch is tagged with where its files were dropped: the main
     /// window, the drop panel or the wheel (UI-30).

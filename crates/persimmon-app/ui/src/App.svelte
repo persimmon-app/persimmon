@@ -142,8 +142,19 @@
   let opening: Set<RowId> | null = $state(null);
   const fresh = (id: RowId) => opening !== null && !opening.has(id);
 
+  // A row a notification or the wheel pointed at before it arrived.
+  let pendingRow: RowId | null = null;
   function upsert(row: RowView) {
     rows = merge(rows, row);
+    if (row.id === pendingRow) showRow(row.id);
+  }
+  /** Select the row `id` points at and bring it into view. */
+  function showRow(id: RowId) {
+    pendingRow = null;
+    const shown = shownRow(rows.map((r) => r.id), id);
+    if (!shown) return;
+    ({ selected, anchor } = shown);
+    requestAnimationFrame(() => document.getElementById(`row-${id}`)?.scrollIntoView({ block: "nearest" }));
   }
 
   /** The open panel, once at a time: a repeated ⌘O or a second click while
@@ -373,11 +384,9 @@
       ipc.onShowRow(({ id, note }) => {
         view = "queue";
         filter = "";
-        const shown = shownRow(rows.map((r) => r.id), id);
-        if (shown) {
-          ({ selected, anchor } = shown);
-          requestAnimationFrame(() => document.getElementById(`row-${id}`)?.scrollIntoView({ block: "nearest" }));
-        }
+        // Its row may still be on its way.
+        if (rows.some((r) => r.id === id)) showRow(id);
+        else pendingRow = id;
         if (note) messages.show({ kind: "note", text: note });
       }),
       ipc.onShowBatch((id) => { historyText = ""; historyFilter = "all"; focusBatch = id; view = "history"; refreshHistory(); }),

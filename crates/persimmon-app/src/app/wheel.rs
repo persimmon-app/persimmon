@@ -212,7 +212,7 @@ pub fn confirmation(offer: &Offer, choice: Choice, files: usize) -> Option<Confi
 /// wheel showed again meanwhile; a cancel hides at once.
 fn confirm_then_hide(app: &AppHandle, offer: &Offer, choice: Choice, files: usize) {
     let Some(confirm) = confirmation(offer, choice, files) else {
-        hide(app);
+        hide_now(app);
         return;
     };
     let shown = SHOWN.load(Ordering::SeqCst);
@@ -221,9 +221,7 @@ fn confirm_then_hide(app: &AppHandle, offer: &Offer, choice: Choice, files: usiz
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(CONFIRM);
-        if SHOWN.load(Ordering::SeqCst) == shown {
-            hide(&app);
-        }
+        hide(&app, shown);
     });
 }
 
@@ -280,6 +278,23 @@ pub(super) struct WheelState {
     armed: bool,
     /// The pointer when it showed, in AppKit's screen points.
     shown_at: (f64, f64),
+    /// The showing (see [`SHOWN`]) whose offer this is.
+    showing: u64,
+}
+
+/// Whether the files read for showing `shown` may still be drawn, with
+/// `current` the latest showing: only while that showing still waits.
+fn may_draw(wheel: &WheelState, shown: u64, current: u64) -> bool {
+    current == shown && wheel.showing == shown && wheel.offer.is_some()
+}
+
+/// Showing `shown` was hidden: it waits for nothing more. A newer showing
+/// keeps its offer.
+fn hidden(wheel: &mut WheelState, shown: u64) {
+    if wheel.showing == shown {
+        wheel.offer = None;
+        wheel.click = false;
+    }
 }
 
 /// The panel's centre that puts the circle's centre on `at`, for a panel
@@ -356,11 +371,18 @@ fn recent(app: &AppHandle) -> Vec<FormatId> {
         .unwrap_or_default()
 }
 
-/// Hide the wheel, from any thread, and clear its page: it never shows
-/// the last formats as it comes back.
-fn hide(app: &AppHandle) {
+/// Hide showing `shown` of the wheel, from any thread, and clear its page
+/// and its offer: it never shows the last formats as it comes back. On
+/// the main thread, where showings start, a newer showing is left alone.
+fn hide(app: &AppHandle, shown: u64) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
+        if SHOWN.load(Ordering::SeqCst) != shown {
+            return;
+        }
+        if let Some(state) = handle.try_state::<AppState>() {
+            hidden(&mut lock(&state.wheel), shown);
+        }
         let _ = persimmon_mac::panel::set_panel_visible("wheel", false);
         let cleared = WheelShow {
             formats: &[],
@@ -373,6 +395,11 @@ fn hide(app: &AppHandle) {
         };
         let _ = handle.emit_to("wheel", "wheel-show", &cleared);
     });
+}
+
+/// Hide whatever showing is on screen now.
+fn hide_now(app: &AppHandle) {
+    hide(app, SHOWN.load(Ordering::SeqCst));
 }
 
 /// Show the wheel at `at` (AppKit's screen points) with `offer`; `false`
@@ -393,13 +420,10 @@ fn show(app: &AppHandle, at: (f64, f64), offer: Offer, click: bool) -> bool {
         wheel.armed = click || !moved;
         wheel.shown_at = at;
     }
-    let _ = persimmon_mac::panel::set_panel_visible("wheel", true);
-    if click {
-        let _ = persimmon_mac::panel::focus_panel("wheel");
-    }
     let shown = SHOWN.load(Ordering::SeqCst);
     let pending = !offer.files.is_empty();
     let files = offer.files.clone();
+    // The page hears what to draw before the panel orders front.
     put(
         app,
         if pending {
@@ -408,7 +432,13 @@ fn show(app: &AppHandle, at: (f64, f64), offer: Offer, click: bool) -> bool {
             offer
         },
         click,
+        shown,
+        false,
     );
+    let _ = persimmon_mac::panel::set_panel_visible("wheel", true);
+    if click {
+        let _ = persimmon_mac::panel::focus_panel("wheel");
+    }
     if pending {
         // Reading the files (and listing folders) can take a while, or
         // start an iCloud download: never in the event monitor.
@@ -416,26 +446,23 @@ fn show(app: &AppHandle, at: (f64, f64), offer: Offer, click: bool) -> bool {
         let recent = recent(&app);
         std::thread::spawn(move || {
             let real = self::offer(&Registry::builtin(), &files, &recent);
-            // Only while this showing still waits: a drop or a click
-            // before the files were read decided on what was drawn.
-            let waiting = app
-                .try_state::<AppState>()
-                .is_some_and(|s| lock(&s.wheel).offer.is_some());
-            if SHOWN.load(Ordering::SeqCst) == shown && waiting {
-                put(&app, real, click);
-            }
+            // Only while this showing still waits: a drop, a click or a
+            // hide before the files were read decided on what was drawn.
+            put(&app, real, click, shown, true);
         });
     }
     true
 }
 
-/// Draw `offer` and keep it for the drop or the click.
-fn put(app: &AppHandle, offer: Offer, click: bool) {
+/// Draw `offer` for showing `shown` and keep it for the drop or the
+/// click. `read`: the files read after it showed, drawn only if that
+/// showing still waits ([`may_draw`], checked under the wheel's lock).
+fn put(app: &AppHandle, offer: Offer, click: bool, shown: u64, read: bool) {
     let queue = app
         .try_state::<AppState>()
         .map(|s| queue_label(&s.recipe()))
         .unwrap_or_else(|| "CONVERT".into());
-    let shown = WheelShow {
+    let view = WheelShow {
         formats: &offer.formats,
         labels: offer.formats.iter().map(|&f| geometry::label(f)).collect(),
         hub: &offer.hub,
@@ -445,16 +472,19 @@ fn put(app: &AppHandle, offer: Offer, click: bool) {
         armed: true,
     };
     let Some(state) = app.try_state::<AppState>() else {
-        let _ = app.emit_to("wheel", "wheel-show", &shown);
+        let _ = app.emit_to("wheel", "wheel-show", &view);
         return;
     };
     let mut wheel = lock(&state.wheel);
+    if read && !may_draw(&wheel, shown, SHOWN.load(Ordering::SeqCst)) {
+        return;
+    }
     // Armed as `show` placed it, or since: the files read later keep it.
-    let shown = WheelShow {
+    let view = WheelShow {
         armed: wheel.armed,
-        ..shown
+        ..view
     };
-    let _ = app.emit_to("wheel", "wheel-show", &shown);
+    let _ = app.emit_to("wheel", "wheel-show", &view);
     *wheel = WheelState {
         offer: Some(offer),
         click,
@@ -462,6 +492,7 @@ fn put(app: &AppHandle, offer: Offer, click: bool) {
         added: 0,
         armed: wheel.armed,
         shown_at: wheel.shown_at,
+        showing: shown,
     };
 }
 
@@ -538,8 +569,8 @@ fn on_gesture(app: &AppHandle, gesture: Gesture) {
                     .try_state::<AppState>()
                     .is_some_and(|s| lock(&s.wheel).click);
                 let confirming = CONFIRMING.load(Ordering::SeqCst) == shown;
-                if SHOWN.load(Ordering::SeqCst) == shown && !click && !confirming {
-                    hide(&app);
+                if !click && !confirming {
+                    hide(&app, shown);
                 }
             });
         }
@@ -585,12 +616,14 @@ fn act(app: &AppHandle, paths: &[PathBuf], choice: Choice, source: Source) {
                     .collect();
                 (rows, held, queue.take_note())
             };
-            for row in &held {
-                let notice = native::held_notice(&row.name, native::Origin::Wheel);
-                attention(app, row.id, &notice);
-            }
+            // The rows first, so the window can select the one it's
+            // pointed at; held files ask once, however many (UI-34).
             emit_rows(app, &rows);
             emit_note(app, note);
+            let held: Vec<_> = held.iter().map(|r| (r.id, r.name.clone())).collect();
+            if let Some((id, notice)) = native::held_attention(&held, native::Origin::Wheel) {
+                attention(app, id, &notice);
+            }
             change_settings(app, &state, |s| chosen(s, t));
             state.runner.start_from(source);
         }
@@ -674,7 +707,7 @@ pub(super) fn wheel_pick(app: AppHandle, index: Option<i64>) {
                 lock(&state.wheel).offer = Some(offer);
             }
         }
-        Pick::Close => hide(&app),
+        Pick::Close => hide_now(&app),
     }
 }
 
@@ -720,7 +753,7 @@ pub(super) fn on_promise_started(
         }
         // Not wanted: when it arrives, nothing is waiting for it.
         Choice::Cancel => {
-            hide(app);
+            hide_now(app);
             return;
         }
     };
@@ -1081,6 +1114,36 @@ mod tests {
         assert_eq!(
             decide(&mp4_gif(), landing(Hit::Format(0), false)),
             Choice::Queue
+        );
+    }
+
+    #[test]
+    fn a_read_after_the_wheel_hid_draws_nothing() {
+        let mut w = WheelState {
+            offer: Some(mp4_gif()),
+            showing: 5,
+            ..WheelState::default()
+        };
+        assert!(may_draw(&w, 5, 5));
+        hidden(&mut w, 5);
+        assert!(w.offer.is_none());
+        assert!(!may_draw(&w, 5, 5), "the hidden page gets no formats");
+    }
+
+    #[test]
+    fn a_late_read_or_hide_leaves_a_newer_showing() {
+        let mut w = WheelState {
+            offer: Some(mp4_gif()),
+            showing: 6,
+            click: true,
+            ..WheelState::default()
+        };
+        assert!(!may_draw(&w, 5, 6), "the wheel showed again");
+        assert!(!may_draw(&w, 5, 5), "a newer offer holds the wheel");
+        hidden(&mut w, 5);
+        assert!(
+            w.offer.is_some() && w.click,
+            "the newer showing still waits"
         );
     }
 

@@ -326,6 +326,16 @@ describe("the queue grid", () => {
     h.found = 0;
   });
 
+  it("a row pointed at before it arrives is selected when it does", async () => {
+    await grid();
+    h.handlers["show-row"]({ id: 12, note: "late.mp3 is waiting for a format" });
+    await tick();
+    h.handlers.row({ ...(h.rows[0] as object), id: 12, name: "late.mp3", rev: 1 });
+    await tick();
+    expect(screen.getByRole("row", { name: /late\.mp3/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getAllByRole("row").filter((r) => r.getAttribute("aria-selected") === "true")).toHaveLength(1);
+  });
+
   it("a row the wheel or a notification points at is selected, with its note", async () => {
     await grid();
     h.handlers["show-row"]({ id: 3, note: "c.png is waiting for a format" });
