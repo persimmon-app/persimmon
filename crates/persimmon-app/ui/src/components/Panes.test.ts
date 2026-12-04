@@ -6,6 +6,7 @@ import PrivacyPane from "./PrivacyPane.svelte";
 import AboutPane from "./AboutPane.svelte";
 import StatusBar from "./StatusBar.svelte";
 import GeneralPane from "./GeneralPane.svelte";
+import OutputPane from "./OutputPane.svelte";
 import type { SettingsView } from "../lib/types";
 
 describe("the Settings panes", () => {
@@ -69,5 +70,18 @@ describe("the Settings panes", () => {
     await fireEvent.click(screen.getByLabelText("Start at login"));
     expect(onStartAtLogin).toHaveBeenCalledWith(true);
     expect(screen.getByText("Persimmon couldn't be added to Login Items")).toBeTruthy();
+  });
+
+  it("each option says what it does", () => {
+    const settings: SettingsView = { output: { mode: "beside" }, fallback: "", mode: "convert", dropWindow: false, preset: null, outputLabel: "", fallbackLabel: "~/Downloads/Persimmon", startAtLogin: false, wheel: false, wheelRecent: [], firstRunSeen: false, wheelTipSeen: false, newInstall: false };
+    const described = (el: HTMLElement) => (el.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+    const general = render(GeneralPane, { settings, onDropWindow: vi.fn() });
+    expect(described(screen.getByRole("checkbox", { name: "Open the drop window at launch" }))).toBe("A small window that stays on top, for dropping files without opening this one.");
+    expect(described(screen.getByRole("checkbox", { name: "Start at login" }))).toBe("Persimmon opens hidden when you log in, so watch rules keep working.");
+    general.unmount();
+    render(OutputPane, { settings, onBeside: vi.fn(), onChooseFolder: vi.fn(), onChooseFallback: vi.fn() });
+    expect(described(screen.getByRole("radio", { name: "Beside the original" }))).toBe("Each file is saved next to the one it came from.");
+    expect(described(screen.getByRole("radio", { name: /In a folder/ }))).toBe("Everything goes to one folder you choose.");
+    expect(screen.getByText(/can't be saved beside the original/)).toBeTruthy();
   });
 });
