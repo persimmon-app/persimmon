@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { clicked, moved } from "./selection";
+import { clicked, moved, shownRow } from "./selection";
 
 const ids = [1, 2, 3, 4, 5];
 
@@ -24,5 +24,11 @@ describe("selection", () => {
     expect(moved(ids, { selected: [3], anchor: 3 }, 1, false)).toEqual({ selected: [4], anchor: 4 });
     expect(moved(ids, { selected: [5], anchor: 5 }, 1, false)).toEqual({ selected: [5], anchor: 5 });
     expect(moved(ids, { selected: [3], anchor: 3 }, 1, true)).toEqual({ selected: [3, 4], anchor: 3 });
+  });
+  it("showing a row selects it alone", () => {
+    expect(shownRow([1, 2, 3], 2)).toEqual({ selected: [2], anchor: 2 });
+  });
+  it("a row that's gone selects nothing", () => {
+    expect(shownRow([1, 3], 2)).toBeNull();
   });
 });

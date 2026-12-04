@@ -73,7 +73,7 @@ pub(super) fn notifier(app: &AppHandle) -> Arc<MacNotifier> {
                 show_main(&app);
                 let _ = app.emit_to("main", "show-batch", id);
             }
-            notes::Action::Open => show_main(&app),
+            notes::Action::Open => super::open_row(&app, &id),
         });
     }
     notifier

@@ -27,7 +27,7 @@
   import QueueBar from "./components/QueueBar.svelte";
   import { MessageSlot } from "./lib/messages.svelte";
   import { lastUndoable as newestUndoable, undoMessage } from "./lib/undo";
-  import { clicked, moved } from "./lib/selection";
+  import { clicked, moved, shownRow } from "./lib/selection";
   import { queueOwnsKey } from "./lib/keys";
   import type { BatchView, FixAction, FormatId, HistoryFilter, Quality, NotificationsState, PresetView, QueueMode, Rule, RowId, RowView, RuleDraftView, RuleView, SettingsView, Shown, UndoReport } from "./lib/types";
 
@@ -369,6 +369,17 @@
       ipc.onMenu(onMenuItem),
       ipc.onConfirmQuit((p) => { quitRules = p?.rules ?? 0; confirmQuit = true; }),
       // A notification's Undo opens History at that batch (spec D9).
+      // A file from the wheel or the drop window that needs the person (UI-34).
+      ipc.onShowRow(({ id, note }) => {
+        view = "queue";
+        filter = "";
+        const shown = shownRow(rows.map((r) => r.id), id);
+        if (shown) {
+          ({ selected, anchor } = shown);
+          requestAnimationFrame(() => document.getElementById(`row-${id}`)?.scrollIntoView({ block: "nearest" }));
+        }
+        if (note) messages.show({ kind: "note", text: note });
+      }),
       ipc.onShowBatch((id) => { historyText = ""; historyFilter = "all"; focusBatch = id; view = "history"; refreshHistory(); }),
       ipc.onSettings((s) => (settings = s)),
       getCurrentWebview().onDragDropEvent((e) => {

@@ -14,7 +14,7 @@ use persimmon_core::registry::{Operation, Registry};
 use persimmon_mac::gesture::{Gesture, READ_BEFORE_DROP};
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::{AppState, change_settings, emit_note, emit_rows, lock, show_main};
+use super::{AppState, attention, change_settings, emit_note, emit_rows, lock, native, show_main};
 use crate::history::Source;
 use crate::queue::{QueueMode, Recipe};
 use crate::settings::Settings;
@@ -340,17 +340,25 @@ fn act(app: &AppHandle, paths: &[PathBuf], choice: Choice, source: Source) {
     };
     match choice {
         Choice::Convert(t) => {
-            let (rows, note) = {
+            let (rows, held, note) = {
                 let mut queue = state.queue();
                 let rows = queue.add_with(paths, &Recipe::Mode(QueueMode::Convert));
                 let ids: Vec<_> = rows.iter().map(|r| r.id).collect();
-                let changed = queue.set_target(&ids, t).changed;
+                let mut changed = queue.set_target(&ids, t).changed;
+                // What can't become the pick waits for a format rather than
+                // start as its default (UI-34).
+                let held = queue.hold(&ids, t);
+                changed.extend(held.iter().cloned());
                 let rows: Vec<_> = rows
                     .into_iter()
                     .map(|r| changed.iter().find(|c| c.id == r.id).cloned().unwrap_or(r))
                     .collect();
-                (rows, queue.take_note())
+                (rows, held, queue.take_note())
             };
+            for row in &held {
+                let notice = native::held_notice(&row.name, native::Origin::Wheel);
+                attention(app, row.id, &notice);
+            }
             emit_rows(app, &rows);
             emit_note(app, note);
             change_settings(app, &state, |s| chosen(s, t));

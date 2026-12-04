@@ -28,3 +28,8 @@ export function moved(ids: RowId[], s: Selection, by: number, extend: boolean): 
     : Math.min(Math.max(ids.indexOf(last) + by, 0), ids.length - 1);
   return clicked(ids, s, ids[at], extend ? "range" : "replace");
 }
+
+/** A row a notification or the wheel points at: selected alone, or nothing when it's gone. */
+export function shownRow(ids: RowId[], id: RowId): Selection | null {
+  return ids.includes(id) ? { selected: [id], anchor: id } : null;
+}

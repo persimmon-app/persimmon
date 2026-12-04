@@ -171,6 +171,15 @@ pub struct RowView {
     pub state: RowState,
 }
 
+/// A row the wheel's pick doesn't fit: "song.mp3 can’t become WEBP — pick
+/// a format, then Start."
+pub(crate) fn cant_become(name: &str, format: &str) -> String {
+    format!(
+        "{name} can’t become {} — pick a format, then Start.",
+        format.to_uppercase()
+    )
+}
+
 /// What [`Queue::set_target`] did.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct SetTarget {
@@ -444,6 +453,28 @@ impl Queue {
         SetTarget { changed, skipped }
     }
 
+    /// Hold the editable rows among `ids` that can't become `to`: the
+    /// wheel's pick, which they wait out rather than start as something
+    /// nobody asked for. Rows that can become it are left alone.
+    pub fn hold(&mut self, ids: &[RowId], to: FormatId) -> Vec<RowView> {
+        let format = self.reg.format(to).name;
+        let mut held = Vec::new();
+        for i in 0..self.rows.len() {
+            if !ids.contains(&self.rows[i].id)
+                || !editable(&self.rows[i].state)
+                || self.targets_of(&self.rows[i]).contains(&to)
+            {
+                continue;
+            }
+            let name = view(&self.rows[i]).name;
+            self.rows[i].note = Some(cant_become(&name, format));
+            self.rows[i].held = true;
+            self.rows[i].rev = self.bump();
+            held.push(view(&self.rows[i]));
+        }
+        held
+    }
+
     /// Set Compress rows' quality, dropping any preset on them; other rows,
     /// and running, finished and cancelled ones, are left alone.
     pub fn set_quality(&mut self, ids: &[RowId], quality: Quality) -> Vec<RowView> {
@@ -664,10 +695,8 @@ impl Queue {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let format = self.reg.format(t).name.to_uppercase();
-            self.rows[i].note = Some(format!(
-                "{name} can’t become {format} — pick a format, then Start."
-            ));
+            let format = self.reg.format(t).name;
+            self.rows[i].note = Some(cant_become(&name, format));
             self.rows[i].held = true;
             shown = view(&self.rows[i]);
             start = false;
@@ -1479,6 +1508,54 @@ mod tests {
             view.note.as_deref(),
             Some("IMG.png can’t become MP4 — pick a format, then Start.")
         );
+    }
+
+    fn png_and_song(d: &Dir, q: &mut Queue) -> (RowId, RowId) {
+        let song = d.0.join("song.mp3");
+        std::fs::copy(
+            persimmon_corpus::media::media_sample("aud-mp3")
+                .unwrap_or_else(|| persimmon_corpus::media::media_sample("aud-flac").unwrap()),
+            &song,
+        )
+        .unwrap();
+        let ids: Vec<RowId> = q
+            .add(&[d.put("a.png", &PNG_1X1), song], QueueMode::Convert)
+            .iter()
+            .map(|r| r.id)
+            .collect();
+        (ids[0], ids[1])
+    }
+
+    #[test]
+    fn a_wheel_pick_holds_the_files_that_cant_take_it() {
+        let d = Dir::new("wheel-hold");
+        let mut q = queue();
+        let (png, song) = png_and_song(&d, &mut q);
+        let set = q.set_target(&[png, song], FormatId::Webp);
+        assert_eq!(set.skipped, 1);
+        let held = q.hold(&[png, song], FormatId::Webp);
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].id, song);
+        assert!(held[0].held);
+        assert_eq!(
+            held[0].note.as_deref(),
+            Some("song.mp3 can’t become WEBP — pick a format, then Start.")
+        );
+        let png_view = q.get(png).unwrap();
+        assert_eq!(png_view.to, Some(FormatId::Webp));
+        assert!(!png_view.held);
+        let waiting: Vec<RowId> = q.queued().iter().map(|r| r.id).collect();
+        assert_eq!(waiting, vec![png]);
+    }
+
+    #[test]
+    fn holding_leaves_a_row_that_fits() {
+        let d = Dir::new("wheel-hold-fits");
+        let mut q = queue();
+        let (png, _) = png_and_song(&d, &mut q);
+        assert!(q.hold(&[png], FormatId::Webp).is_empty());
+        assert!(!q.get(png).unwrap().held);
+        assert_eq!(q.get(png).unwrap().note, None);
     }
 
     /// A song promised to the wheel's JPEG segment, arrived: held.

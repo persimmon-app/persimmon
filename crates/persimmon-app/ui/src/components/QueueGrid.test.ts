@@ -37,7 +37,7 @@ vi.mock("../lib/ipc", () => {
     onConfirmQuit: listen("quit"), onSettings: listen("settings"), onQueueNote: listen("note"),
     watchRules: () => Promise.resolve(h.rules),
     scanRule: (id: string) => { h.calls.push(["scanRule", id]); return Promise.resolve(h.found); }, notifications: () => Promise.resolve("allowed"), onWatch: listen("watch"),
-    onShowBatch: listen("show-batch"),
+    onShowBatch: listen("show-batch"), onShowRow: listen("show-row"),
     setMenuState: (state: unknown) => { h.calls.push(["setMenuState", state]); return Promise.resolve(); },
     onMenu: listen("menu"),
     start: () => { h.calls.push(["start"]); return Promise.resolve(); },
@@ -324,5 +324,16 @@ describe("the queue grid", () => {
     expect(nothing.closest(".message")?.classList.contains("note")).toBe(true);
     h.rules = [];
     h.found = 0;
+  });
+
+  it("a row the wheel or a notification points at is selected, with its note", async () => {
+    await grid();
+    h.handlers["show-row"]({ id: 3, note: "c.png is waiting for a format" });
+    await tick();
+    expect(screen.getByRole("row", { name: /c\.png/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("c.png is waiting for a format")).toBeTruthy();
+    h.handlers["show-row"]({ id: 9, note: null });
+    await tick();
+    expect(screen.getAllByRole("row").filter((r) => r.getAttribute("aria-selected") === "true")).toHaveLength(1);
   });
 });

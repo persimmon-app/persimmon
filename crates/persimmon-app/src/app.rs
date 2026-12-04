@@ -19,6 +19,7 @@ mod watching;
 mod wheel;
 
 use crate::history::{Batch, Filter, History, Item, Source, SystemTrash, UndoReport, undoable};
+use crate::notice::Notice;
 use crate::presets::{Preset, Presets, command, kinds, presets_dir};
 use crate::queue::{AddNote, Queue, QueueMode, Recipe, RowId, RowView, SetTarget, kinds_phrase};
 use crate::runner::Runner;
@@ -953,6 +954,53 @@ pub fn hides_on_close(label: &str) -> bool {
     matches!(label, "main" | "drop" | "settings")
 }
 
+/// A row the main window should show: selected, scrolled to, with `note`
+/// in the status bar (UI-34).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ShowRow {
+    id: RowId,
+    note: Option<String>,
+}
+
+/// A file from the wheel or the drop window needs the person (UI-34).
+/// With the window in front, the row is selected and the note said in its
+/// status bar; otherwise a notification with Open Persimmon. A hidden
+/// window would drop the note (DD-77), so it doesn't count as in front.
+pub(crate) fn attention(app: &AppHandle, id: RowId, notice: &Notice) {
+    let visible = app
+        .get_webview_window("main")
+        .is_some_and(|w| w.is_visible().unwrap_or(false));
+    if visible && persimmon_mac::app_is_active() {
+        let note = Some(notice.body.clone());
+        let _ = app.emit_to("main", "show-row", ShowRow { id, note });
+        return;
+    }
+    let notice = notice.clone();
+    // Reading the setting waits on the notification centre: off the
+    // main thread.
+    std::thread::spawn(move || {
+        use persimmon_mac::notes;
+        if notes::permission() == notes::Permission::Allowed {
+            let id = format!("row-{id}");
+            notes::post(&id, &notice.subtitle, &notice.body, notes::Kind::Open);
+        }
+    });
+}
+
+/// The row a notification's Open Persimmon is about: "row-12" → 12.
+fn row_of(id: &str) -> Option<RowId> {
+    id.strip_prefix("row-")?.parse().ok()
+}
+
+/// Open the window at a row (Open Persimmon): selected, with no note.
+pub(crate) fn open_row(app: &AppHandle, id: &str) {
+    show_main(app);
+    if let Some(id) = row_of(id) {
+        let _ = app.emit_to("main", "show-row", ShowRow { id, note: None });
+    }
+}
+
 pub(crate) fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -1257,6 +1305,13 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_notifications_id_names_its_row() {
+        assert_eq!(super::row_of("row-12"), Some(12));
+        assert_eq!(super::row_of("w123-4"), None);
+        assert_eq!(super::row_of("row-x"), None);
+    }
 
     /// A line stored before items had views still loads, and reads as
     /// neither moved nor received.

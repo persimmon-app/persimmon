@@ -12,10 +12,10 @@ use persimmon_mac::promises::{PromiseEvent, ReceiveCause};
 use persimmon_mac::services::{Service, ServiceRequest};
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::{AppState, emit_note, emit_rows, lock, show_main, wheel};
+use super::{AppState, attention, emit_note, emit_rows, lock, show_main, wheel};
 use crate::history::{Batch, Source};
 use crate::notice::{Notice, NoticeKind};
-use crate::queue::{Queue, ReceiveFailure, Received, Recipe, RowView};
+use crate::queue::{Queue, ReceiveFailure, Received, Recipe, RowState, RowView};
 use crate::watch::burst::{counts, failed_line};
 
 /// After this long, a file still coming from Photos is downloading from
@@ -63,6 +63,47 @@ pub(super) fn failure_note(batch: &Batch) -> Option<Notice> {
         kind: NoticeKind::Failed,
         reveal: None,
     })
+}
+
+/// Where a file that needs the person came from, as its notification's
+/// subtitle; "" for the window, which the person is looking at.
+pub(super) fn origin_label(origin: Origin) -> &'static str {
+    match origin {
+        Origin::Panel => "Drop window",
+        Origin::Wheel => "Wheel",
+        Origin::Window => "",
+    }
+}
+
+/// A file from the wheel or the drop window that waits for a format
+/// (UI-34).
+pub(super) fn held_notice(name: &str, origin: Origin) -> Notice {
+    Notice {
+        subtitle: origin_label(origin).into(),
+        body: format!("{name} is waiting for a format"),
+        kind: NoticeKind::Open,
+        reveal: None,
+    }
+}
+
+/// A promised file that never came (UI-34, UI-46).
+pub(super) fn unarrived_notice(
+    name: &str,
+    cause: ReceiveFailure,
+    photos: bool,
+    origin: Origin,
+) -> Notice {
+    let clause = match cause {
+        ReceiveFailure::NoSpace => "the disk is full",
+        ReceiveFailure::Network if photos => "Photos couldn’t download it from iCloud",
+        _ => "it couldn’t be received",
+    };
+    Notice {
+        subtitle: origin_label(origin).into(),
+        body: format!("{name} didn’t arrive — {clause}"),
+        kind: NoticeKind::Open,
+        reveal: None,
+    }
 }
 
 /// Which overlay a promised file was dropped on.
@@ -146,6 +187,9 @@ pub(super) fn on_promise(app: &AppHandle, event: PromiseEvent, origin: Origin) {
             let received = id.map(|id| state.queue().received(id, &path));
             match received {
                 Some(Received::Queued { view, start }) => {
+                    if view.held && origin != Origin::Window {
+                        attention(app, view.id, &held_notice(&view.name, origin));
+                    }
                     emit_rows(app, &[*view]);
                     if start {
                         state.runner.start_from(source_for(origin));
@@ -167,8 +211,21 @@ pub(super) fn on_promise(app: &AppHandle, event: PromiseEvent, origin: Origin) {
                 ReceiveCause::Network => ReceiveFailure::Network,
                 ReceiveCause::Other => ReceiveFailure::Other,
             };
-            let failed = id.and_then(|id| state.queue().receive_failed(id, cause, &reason));
+            let (photos, failed) = match id {
+                Some(id) => {
+                    let mut queue = state.queue();
+                    let photos = queue.get(id).is_some_and(|v| {
+                        matches!(v.state, RowState::Receiving { photos: true, .. })
+                    });
+                    (photos, queue.receive_failed(id, cause, &reason))
+                }
+                None => (false, None),
+            };
             if let Some(view) = failed {
+                if origin != Origin::Window {
+                    let notice = unarrived_notice(&view.name, cause, photos, origin);
+                    attention(app, view.id, &notice);
+                }
                 emit_rows(app, &[view]);
             }
         }
@@ -393,6 +450,57 @@ mod tests {
             assert_eq!(failure_note(&batch(source, &[true, true])), None);
         }
         assert_eq!(failure_note(&batch(Source::Window, &[true, false])), None);
+    }
+
+    #[test]
+    fn a_held_file_asks_for_a_format() {
+        let n = held_notice("song.mp3", Origin::Wheel);
+        assert_eq!(n.subtitle, "Wheel");
+        assert_eq!(n.body, "song.mp3 is waiting for a format");
+        assert_eq!(n.kind, NoticeKind::Open);
+        assert_eq!(n.reveal, None);
+    }
+
+    #[test]
+    fn an_unarrived_photo_says_why() {
+        let n = unarrived_notice(
+            "IMG_0901.HEIC",
+            ReceiveFailure::NoSpace,
+            true,
+            Origin::Panel,
+        );
+        assert_eq!(n.subtitle, "Drop window");
+        assert_eq!(n.body, "IMG_0901.HEIC didn’t arrive — the disk is full");
+        assert_eq!(n.kind, NoticeKind::Open);
+        assert_eq!(
+            unarrived_notice("a.pdf", ReceiveFailure::Other, false, Origin::Wheel).body,
+            "a.pdf didn’t arrive — it couldn’t be received"
+        );
+    }
+
+    #[test]
+    fn an_icloud_failure_names_photos() {
+        assert_eq!(
+            unarrived_notice(
+                "IMG_0901.HEIC",
+                ReceiveFailure::Network,
+                true,
+                Origin::Wheel
+            )
+            .body,
+            "IMG_0901.HEIC didn’t arrive — Photos couldn’t download it from iCloud"
+        );
+        assert_eq!(
+            unarrived_notice("a.pdf", ReceiveFailure::Network, false, Origin::Wheel).body,
+            "a.pdf didn’t arrive — it couldn’t be received"
+        );
+    }
+
+    #[test]
+    fn only_the_overlays_ask_for_attention() {
+        assert_eq!(origin_label(Origin::Panel), "Drop window");
+        assert_eq!(origin_label(Origin::Wheel), "Wheel");
+        assert_eq!(origin_label(Origin::Window), "");
     }
 
     #[test]

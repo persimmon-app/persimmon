@@ -113,6 +113,9 @@ export const openNotificationSettings = () => invoke<boolean>("open_notification
 export const openPrivacySettings = () => invoke<boolean>("open_privacy_settings");
 export const onWatch = (f: () => void): Promise<UnlistenFn> => listen("watch", () => f());
 /** A notification's Undo: show this batch in History. */
+/** A row a notification or the wheel points at (UI-34): select it, with its note. */
+export const onShowRow = (f: (r: { id: RowId; note: string | null }) => void): Promise<UnlistenFn> =>
+  listen<{ id: RowId; note: string | null }>("show-row", (e) => f(e.payload));
 export const onShowBatch = (f: (id: string) => void): Promise<UnlistenFn> => listen<string>("show-batch", (e) => f(e.payload));
 
 /** System Settings → Keyboard → Keyboard Shortcuts, where Services are shown or hidden. */
