@@ -67,3 +67,9 @@ describe("tokens", () => {
     expect(dark.get("duration-change")).toBe("150ms");
   });
 });
+
+describe("native controls (UI-17)", () => {
+  it("draw checkboxes, radios and ranges in the accent, not system blue", () => {
+    expect(rootBlock(darkPart)).toMatch(/\baccent-color:\s*var\(--accent\);/);
+  });
+});
