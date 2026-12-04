@@ -55,15 +55,36 @@ pub fn formats(reg: &Registry, files: &[FormatId], recent: &[FormatId]) -> Vec<F
     out
 }
 
-/// The hub's text: the files' kind and count, such as `"MOV · 1 FILE"`,
-/// `"IMAGES · 3 FILES"` or `"MIXED · 4 FILES"`.
-pub fn hub(reg: &Registry, files: &[FormatId]) -> String {
-    let count = match files.len() {
+/// The hub's two lines (UI-41): a large top line over a small one.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct HubText {
+    pub top: String,
+    pub bottom: String,
+}
+
+impl HubText {
+    pub fn new(top: &str, bottom: &str) -> HubText {
+        HubText {
+            top: top.into(),
+            bottom: bottom.into(),
+        }
+    }
+}
+
+/// "1 FILE", "3 FILES".
+pub fn count(n: usize) -> String {
+    match n {
         1 => "1 FILE".to_string(),
         n => format!("{n} FILES"),
-    };
+    }
+}
+
+/// The hub's text: the files' kind over their count, such as MOV over
+/// 1 FILE, IMAGES over 3 FILES, or MIXED over 4 FILES.
+pub fn hub(reg: &Registry, files: &[FormatId]) -> HubText {
+    let count = count(files.len());
     let Some(&first) = files.first() else {
-        return count;
+        return HubText::new("", &count);
     };
     let kind = reg.format(first).kind;
     let what = if files.iter().all(|&f| f == first) {
@@ -80,7 +101,10 @@ pub fn hub(reg: &Registry, files: &[FormatId]) -> String {
     } else {
         "MIXED".to_string()
     };
-    format!("{what} · {count}")
+    HubText {
+        top: what,
+        bottom: count,
+    }
 }
 
 /// Where a point lands on the wheel.
@@ -196,14 +220,17 @@ mod tests {
     }
 
     #[test]
-    fn the_hub_names_kind_and_count() {
+    fn the_hub_reads_kind_over_count() {
         let reg = Registry::builtin();
-        assert_eq!(hub(&reg, &[Mov]), "MOV · 1 FILE");
-        assert_eq!(hub(&reg, &[Png, Png, Png]), "PNG · 3 FILES");
-        assert_eq!(hub(&reg, &[Webm]), "WEBM · 1 FILE");
-        assert_eq!(hub(&reg, &[Png, Jpeg, Heic]), "IMAGES · 3 FILES");
-        assert_eq!(hub(&reg, &[Mov, Mp4]), "VIDEOS · 2 FILES");
-        assert_eq!(hub(&reg, &[Mov, Png, Mp3, Pdf]), "MIXED · 4 FILES");
+        let h = |top: &str, bottom: &str| HubText {
+            top: top.into(),
+            bottom: bottom.into(),
+        };
+        assert_eq!(hub(&reg, &[Mov]), h("MOV", "1 FILE"));
+        assert_eq!(hub(&reg, &[Png, Png, Png]), h("PNG", "3 FILES"));
+        assert_eq!(hub(&reg, &[Png, Jpeg, Heic]), h("IMAGES", "3 FILES"));
+        assert_eq!(hub(&reg, &[Mov, Mp4]), h("VIDEOS", "2 FILES"));
+        assert_eq!(hub(&reg, &[Mov, Png, Mp3, Pdf]), h("MIXED", "4 FILES"));
     }
 
     #[test]

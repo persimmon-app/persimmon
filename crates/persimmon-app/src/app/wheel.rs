@@ -18,7 +18,7 @@ use super::{AppState, attention, change_settings, emit_note, emit_rows, lock, na
 use crate::history::Source;
 use crate::queue::{QueueMode, Recipe};
 use crate::settings::Settings;
-use crate::wheel::{self as geometry, Hit};
+use crate::wheel::{self as geometry, Hit, HubText, count};
 
 /// What the wheel offers for a drag: its files, the formats they can all
 /// become, and the hub's text.
@@ -26,7 +26,7 @@ use crate::wheel::{self as geometry, Hit};
 pub struct Offer {
     pub files: Vec<PathBuf>,
     pub formats: Vec<FormatId>,
-    pub hub: String,
+    pub hub: HubText,
 }
 
 /// What a drop or a click on the wheel means.
@@ -37,13 +37,6 @@ pub enum Choice {
     /// Add to the queue and show the window, without starting.
     Queue,
     Cancel,
-}
-
-fn count(n: usize) -> String {
-    match n {
-        1 => "1 FILE".to_string(),
-        n => format!("{n} FILES"),
-    }
 }
 
 /// The offer for `paths`: each file detected, a folder counted by the
@@ -71,8 +64,10 @@ pub fn offer(reg: &Registry, paths: &[PathBuf], recent: &[FormatId]) -> Offer {
             geometry::hub(reg, &ids),
         ),
         // Nothing read: the count alone. Some read and some not: MIXED.
-        _ if found.iter().all(Option::is_none) => (Vec::new(), count(found.len())),
-        _ => (Vec::new(), format!("MIXED · {}", count(found.len()))),
+        _ if found.iter().all(Option::is_none) => {
+            (Vec::new(), HubText::new("", &count(found.len())))
+        }
+        _ => (Vec::new(), HubText::new("MIXED", &count(found.len()))),
     };
     Offer {
         files: paths.to_vec(),
@@ -87,7 +82,7 @@ pub fn promised(reg: &Registry, n: usize, recent: &[FormatId]) -> Offer {
     Offer {
         files: Vec::new(),
         formats: geometry::formats(reg, &[FormatId::Heic], recent),
-        hub: count(n),
+        hub: HubText::new("", &count(n)),
     }
 }
 
@@ -97,7 +92,7 @@ pub fn placeholder(paths: &[PathBuf]) -> Offer {
     Offer {
         files: paths.to_vec(),
         formats: Vec::new(),
-        hub: count(paths.len()),
+        hub: HubText::new("", &count(paths.len())),
     }
 }
 
@@ -119,6 +114,18 @@ pub fn pick_hit(index: Option<i64>) -> Hit {
         None => Hit::Hub,
         Some(i) if i >= 0 => Hit::Format(i as usize),
         Some(_) => Hit::Outside,
+    }
+}
+
+/// What a drop on the hub adds to (UI-41): the mode's verb, or the
+/// preset's name, in capitals.
+pub fn queue_label(recipe: &Recipe) -> String {
+    match recipe {
+        Recipe::Mode(QueueMode::Convert) => "CONVERT".into(),
+        Recipe::Mode(QueueMode::Compress) => "COMPRESS".into(),
+        Recipe::Mode(QueueMode::Extract) => "EXTRACT".into(),
+        Recipe::Mode(QueueMode::Combine) => "COMBINE".into(),
+        Recipe::Preset(p) => p.name.to_uppercase(),
     }
 }
 
@@ -145,8 +152,8 @@ pub(super) struct WheelState {
     offer: Option<Offer>,
     /// Shown by Convert with Persimmon: it waits for a click.
     click: bool,
-    /// The segment last lit under a drag's pointer.
-    hover: Option<usize>,
+    /// What last lit under a drag's pointer.
+    hover: Option<Hit>,
 }
 
 /// `at`, in AppKit's screen points (y up), as a point in a window whose
@@ -156,25 +163,38 @@ pub fn local_point(at: (f64, f64), frame: (f64, f64, f64, f64)) -> (f64, f64) {
     (at.0 - x, y + height - at.1)
 }
 
-/// The segment of `n` under the pointer at `at`, for a wheel whose window
-/// has `frame`; `None` over the hub or outside the ring.
-pub fn hover(at: (f64, f64), frame: (f64, f64, f64, f64), n: usize) -> Option<usize> {
+/// What lights under the pointer at `at`, for a wheel whose window has
+/// `frame`: a segment of `n` or the hub; `None` outside the ring.
+pub fn hover(at: (f64, f64), frame: (f64, f64, f64, f64), n: usize) -> Option<Hit> {
     let (x, y) = local_point(at, frame);
     match geometry::hit(x, y, n) {
-        Hit::Format(i) => Some(i),
-        Hit::Hub | Hit::Outside => None,
+        Hit::Outside => None,
+        hit => Some(hit),
+    }
+}
+
+/// `wheel-hover`'s payload: a segment's index, "hub", or null.
+pub fn hover_payload(hit: Option<Hit>) -> serde_json::Value {
+    match hit {
+        Some(Hit::Format(i)) => serde_json::json!(i),
+        Some(Hit::Hub) => serde_json::json!("hub"),
+        _ => serde_json::Value::Null,
     }
 }
 
 /// Each showing's number, so a late hide never hides a newer showing.
 static SHOWN: AtomicU64 = AtomicU64::new(0);
 
-/// What the wheel's window draws.
+/// What the wheel's window draws: the formats and their hover labels, the
+/// hub, what a hub drop adds to, and whether it waits for a click.
 #[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct WheelShow<'a> {
     formats: &'a [FormatId],
     labels: Vec<String>,
-    hub: &'a str,
+    hub: &'a HubText,
+    queue: String,
+    click: bool,
 }
 
 fn recent(app: &AppHandle) -> Vec<FormatId> {
@@ -231,10 +251,16 @@ fn show(app: &AppHandle, at: (f64, f64), offer: Offer, click: bool) -> bool {
 
 /// Draw `offer` and keep it for the drop or the click.
 fn put(app: &AppHandle, offer: Offer, click: bool) {
+    let queue = app
+        .try_state::<AppState>()
+        .map(|s| queue_label(&s.recipe()))
+        .unwrap_or_else(|| "CONVERT".into());
     let shown = WheelShow {
         formats: &offer.formats,
         labels: offer.formats.iter().map(|&f| geometry::label(f)).collect(),
         hub: &offer.hub,
+        queue,
+        click,
     };
     let _ = app.emit_to("wheel", "wheel-show", &shown);
     if let Some(state) = app.try_state::<AppState>() {
@@ -270,7 +296,7 @@ fn on_gesture(app: &AppHandle, gesture: Gesture) {
                 Offer {
                     files: Vec::new(),
                     formats: recent.iter().copied().take(geometry::SEGMENTS).collect(),
-                    hub: "⇧ DROP".to_string(),
+                    hub: HubText::new("⇧ DROP", ""),
                 }
             };
             show(app, at, offer, false);
@@ -296,7 +322,7 @@ fn on_gesture(app: &AppHandle, gesture: Gesture) {
                 wheel.hover = lit;
                 lit
             };
-            let _ = app.emit_to("wheel", "wheel-hover", lit);
+            let _ = app.emit_to("wheel", "wheel-hover", hover_payload(lit));
         }
         Gesture::Hide => {
             // The drop, if it landed on the wheel, may come just after the
@@ -511,6 +537,39 @@ mod tests {
     use persimmon_core::format::FormatId::*;
     use persimmon_core::registry::Registry;
 
+    fn hub_text(top: &str, bottom: &str) -> HubText {
+        HubText {
+            top: top.into(),
+            bottom: bottom.into(),
+        }
+    }
+
+    #[test]
+    fn the_queue_is_named_by_its_mode_or_preset() {
+        assert_eq!(queue_label(&Recipe::Mode(QueueMode::Convert)), "CONVERT");
+        assert_eq!(queue_label(&Recipe::Mode(QueueMode::Combine)), "COMBINE");
+        let preset = crate::presets::Preset {
+            id: "web".into(),
+            name: "Web image".into(),
+            builtin: false,
+            mode: QueueMode::Convert,
+            target: Some(Webp),
+            options: Default::default(),
+        };
+        assert_eq!(queue_label(&Recipe::Preset(preset)), "WEB IMAGE");
+    }
+
+    #[test]
+    fn the_hub_counts_as_hover() {
+        let frame = (100.0, 200.0, 320.0, 360.0);
+        assert_eq!(hover((260.0, 400.0), frame, 6), Some(Hit::Hub));
+        assert_eq!(hover((260.0, 400.0), frame, 0), Some(Hit::Hub));
+        assert_eq!(hover((0.0, 0.0), frame, 6), None, "outside");
+        assert_eq!(hover_payload(Some(Hit::Format(2))), serde_json::json!(2));
+        assert_eq!(hover_payload(Some(Hit::Hub)), serde_json::json!("hub"));
+        assert_eq!(hover_payload(None), serde_json::Value::Null);
+    }
+
     struct Dir(PathBuf);
     impl Dir {
         fn new(name: &str) -> Dir {
@@ -544,7 +603,7 @@ mod tests {
         assert_eq!(offer.files, [clip]);
         // The spec's six, less MOV itself, which Convert can't make.
         assert_eq!(offer.formats, [Mp4, Gif, Mp3, Webm, M4a, Wav]);
-        assert_eq!(offer.hub, "MOV · 1 FILE");
+        assert_eq!(offer.hub, hub_text("MOV", "1 FILE"));
     }
 
     #[test]
@@ -554,7 +613,7 @@ mod tests {
         d.put("shots/b.png", &persimmon_corpus::PNG_1X1);
         d.put("shots/notes.txt", b"plain text");
         let offer = offer(&Registry::builtin(), &[d.0.join("shots")], &[Webp]);
-        assert_eq!(offer.hub, "PNG · 2 FILES");
+        assert_eq!(offer.hub, hub_text("PNG", "2 FILES"));
         assert_eq!(offer.formats[0], Webp);
     }
 
@@ -566,7 +625,7 @@ mod tests {
         d.put("shots/a.png", &persimmon_corpus::PNG_1X1);
         d.put("shots/sub/clip.mov", MOV);
         let offer = offer(&Registry::builtin(), &[d.0.join("shots")], &[]);
-        assert_eq!(offer.hub, "MIXED · 2 FILES");
+        assert_eq!(offer.hub, hub_text("MIXED", "2 FILES"));
         assert!(offer.formats.is_empty(), "{:?}", offer.formats);
     }
 
@@ -577,21 +636,27 @@ mod tests {
         let b = d.put("b.xyz", b"what is this");
         let offer = offer(&Registry::builtin(), &[a, b], &[]);
         assert!(offer.formats.is_empty());
-        assert_eq!(offer.hub, "MIXED · 2 FILES");
+        assert_eq!(offer.hub, hub_text("MIXED", "2 FILES"));
     }
 
     #[test]
     fn files_with_no_readable_kind_show_their_count() {
         let d = Dir::new("no-kind");
         let a = d.put("a.xyz", b"what is this");
-        assert_eq!(offer(&Registry::builtin(), &[a], &[]).hub, "1 FILE");
-        assert_eq!(promised(&Registry::builtin(), 1, &[]).hub, "1 FILE");
+        assert_eq!(
+            offer(&Registry::builtin(), &[a], &[]).hub,
+            hub_text("", "1 FILE")
+        );
+        assert_eq!(
+            promised(&Registry::builtin(), 1, &[]).hub,
+            hub_text("", "1 FILE")
+        );
     }
 
     #[test]
     fn promises_alone_offer_what_photos_become() {
         let offer = promised(&Registry::builtin(), 3, &[Mp4, Webp]);
-        assert_eq!(offer.hub, "3 FILES");
+        assert_eq!(offer.hub, hub_text("", "3 FILES"));
         assert_eq!(offer.formats[0], Webp, "a photo can't become MP4");
         assert!(offer.formats.contains(&Jpeg));
         assert!(offer.files.is_empty());
@@ -603,12 +668,12 @@ mod tests {
     fn a_placeholder_reads_no_file() {
         let gone = PathBuf::from("/nonexistent/a.mov");
         let p = placeholder(std::slice::from_ref(&gone));
-        assert_eq!(p.hub, "1 FILE");
+        assert_eq!(p.hub, hub_text("", "1 FILE"));
         assert!(p.formats.is_empty());
         assert_eq!(p.files, [gone]);
         assert_eq!(
             placeholder(&[PathBuf::new(), PathBuf::new()]).hub,
-            "2 FILES"
+            hub_text("", "2 FILES")
         );
     }
 
@@ -621,7 +686,7 @@ mod tests {
         let o = Offer {
             files: vec![PathBuf::from("/x/a.mov")],
             formats: vec![Mp4],
-            hub: "MOV · 1 FILE".into(),
+            hub: hub_text("MOV", "1 FILE"),
         };
         assert_eq!(
             on_pick(Some((o.clone(), true)), Some(0)),
@@ -643,8 +708,7 @@ mod tests {
         let frame = (100.0, 200.0, 320.0, 360.0);
         assert_eq!(local_point((260.0, 400.0), frame), (160.0, 160.0));
         assert_eq!(local_point((100.0, 560.0), frame), (0.0, 0.0));
-        assert_eq!(hover((260.0, 520.0), frame, 6), Some(0));
-        assert_eq!(hover((260.0, 400.0), frame, 6), None, "the hub");
+        assert_eq!(hover((260.0, 520.0), frame, 6), Some(Hit::Format(0)));
         assert_eq!(hover((0.0, 0.0), frame, 6), None, "outside");
     }
 
@@ -653,7 +717,7 @@ mod tests {
         let offer = Offer {
             files: vec![PathBuf::from("/x/a.mov")],
             formats: vec![Mp4, Gif],
-            hub: "MOV · 1 FILE".into(),
+            hub: hub_text("MOV", "1 FILE"),
         };
         assert_eq!(decide(&offer, Hit::Format(1)), Choice::Convert(Gif));
         assert_eq!(decide(&offer, Hit::Format(2)), Choice::Cancel);

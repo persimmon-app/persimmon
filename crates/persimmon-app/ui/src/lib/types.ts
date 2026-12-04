@@ -232,10 +232,20 @@ export interface RuleDraftView {
 
 export type NotificationsState = "allowed" | "off" | "notAsked";
 
+/** The wheel's hub (UI-41): a large top line over a small one. */
+export interface HubText {
+  top: string;
+  bottom: string;
+}
+
 /** What the wheel shows (app/wheel.rs): its formats, their hover labels,
- * and the hub's text. */
+ * the hub, what a drop on the hub adds to, and whether it waits for a click. */
 export interface WheelShow {
   formats: FormatId[];
   labels: string[];
-  hub: string;
+  hub: HubText;
+  /** The queue's mode or preset, in capitals: "QUEUE · CONVERT". */
+  queue: string;
+  /** Shown by Convert with Persimmon: it waits for a click or a key. */
+  click: boolean;
 }

@@ -45,6 +45,8 @@
   --text-row: 13px;
   --text-meta: 12px;
   --text-label: 11px;
+  /* The wheel hub's small line (Wheel states artboard). */
+  --text-micro: 9.5px;
   --line-body: 1.6;
 
   --radius-badge: 4px;

@@ -15,12 +15,13 @@ const segment = (i: number) => {
   return { clientX: 160 + 112 * Math.sin(a), clientY: 160 - 112 * Math.cos(a) };
 };
 
-function setup(over: Partial<{ formats: FormatId[]; labels: string[]; listenHover: (h: (i: number | null) => void) => Promise<() => void> }> = {}) {
+type Hover = number | "hub" | null;
+function setup(over: Partial<{ formats: FormatId[]; labels: string[]; hub: { top: string; bottom: string }; click: boolean; listenHover: (h: (i: Hover) => void) => Promise<() => void> }> = {}) {
   let handler: Handler = () => {};
   const onPick = vi.fn();
   const onDrop = vi.fn();
   const listenDrag = (h: Handler) => { handler = h; return Promise.resolve(() => {}); };
-  const view = render(Wheel, { formats, labels, hub: "MOV · 1 FILE", listenDrag, onPick, onDrop, ...over });
+  const view = render(Wheel, { formats, labels, hub: { top: "MOV", bottom: "1 FILE" }, queue: "CONVERT", click: false, listenDrag, onPick, onDrop, ...over });
   return { ...view, onPick, onDrop, drag: (e: Parameters<Handler>[0]) => handler(e) };
 }
 
@@ -28,8 +29,37 @@ describe("the wheel", () => {
   it("draws six labelled segments and the hub", () => {
     const { container } = setup();
     expect(container.querySelectorAll("path.segment").length).toBe(6);
-    for (const badge of ["MP4", "GIF", "MP3", "WEBM", "MOV", "M4A"]) expect(screen.getByText(badge)).toBeTruthy();
-    expect(screen.getByText("MOV · 1 FILE")).toBeTruthy();
+    for (const badge of ["MP4", "GIF", "MP3", "WEBM", "M4A"]) expect(screen.getByText(badge)).toBeTruthy();
+    expect(screen.getByText("1 FILE")).toBeTruthy();
+  });
+
+  /** The hub's two lines, top then bottom. */
+  const hubLines = (c: HTMLElement) => [c.querySelector(".hub-top")?.textContent, c.querySelector(".hub-bottom")?.textContent];
+
+  it("the hub reads kind over count", () => {
+    const { container } = setup({ formats: ["mp4"], labels: ["MPEG-4 · H.264"] });
+    expect(hubLines(container)).toEqual(["MOV", "1 FILE"]);
+  });
+
+  it("hovering the hub says it adds to the queue", async () => {
+    const { container } = setup();
+    await fireEvent.mouseMove(window, { clientX: 160, clientY: 160 });
+    expect(hubLines(container)).toEqual(["ADD TO", "QUEUE · CONVERT"]);
+    expect(container.querySelector("circle.hub")?.classList.contains("hovered")).toBe(true);
+  });
+
+  it("a drag over the hub lights it", async () => {
+    let tell: (i: Hover) => void = () => {};
+    const { container } = setup({ listenHover: (h) => { tell = h; return Promise.resolve(() => {}); } });
+    tell("hub");
+    await tick();
+    expect(hubLines(container)).toEqual(["ADD TO", "QUEUE · CONVERT"]);
+  });
+
+  it("a hovered segment fills the hub", async () => {
+    const { container } = setup({ formats: ["mp4"], labels: ["MPEG-4 · H.264"] });
+    await fireEvent.mouseMove(window, segment(0));
+    expect(hubLines(container)).toEqual(["MP4", "MPEG-4 · H.264"]);
   });
 
   it("names the hovered segment under the hub", async () => {
@@ -118,8 +148,8 @@ describe("the wheel", () => {
   });
 
   it("lights the segment the app says the pointer is over", async () => {
-    let tell: (i: number | null) => void = () => {};
-    const listenHover = (h: (i: number | null) => void) => { tell = h; return Promise.resolve(() => {}); };
+    let tell: (i: Hover) => void = () => {};
+    const listenHover = (h: (i: Hover) => void) => { tell = h; return Promise.resolve(() => {}); };
     setup({ listenHover });
     tell(3);
     await tick();
@@ -129,14 +159,20 @@ describe("the wheel", () => {
     expect(screen.queryByText("WebM · VP9")).toBeNull();
   });
 
-  it("shows the hint bar", () => {
-    setup();
-    expect(screen.getByText("⇧ Formats · esc Cancel")).toBeTruthy();
+  it("the hint follows the mode", () => {
+    const keys = (c: HTMLElement) => [...c.querySelectorAll(".hint kbd")].map((k) => k.textContent);
+    const drag = setup();
+    expect(keys(drag.container)).toEqual(["⇧", "esc"]);
+    expect(drag.container.querySelector(".hint")?.textContent).toMatch(/Formats.*Cancel/);
+    drag.unmount();
+    const click = setup({ click: true });
+    expect(keys(click.container)).toEqual(["←", "→", "⏎", "esc"]);
+    expect(click.container.querySelector(".hint")?.textContent).toMatch(/Choose.*Convert.*Cancel/);
   });
 
   it("with no formats, draws the hub alone", () => {
     const { container } = setup({ formats: [], labels: [] });
     expect(container.querySelectorAll("path.segment").length).toBe(0);
-    expect(screen.getByText("MOV · 1 FILE")).toBeTruthy();
+    expect(screen.getByText("1 FILE")).toBeTruthy();
   });
 });

@@ -11,7 +11,7 @@ if (import.meta.env.DEV) {
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import Wheel from "./Wheel.svelte";
 import * as ipc from "./lib/ipc";
-import type { FormatId } from "./lib/types";
+import type { FormatId, HubText } from "./lib/types";
 
 type DragEvent = { payload: { type: string; paths?: string[]; position?: { x: number; y: number } } };
 const target = document.getElementById("app");
@@ -19,10 +19,12 @@ if (!target) throw new Error("no #app element");
 const props = $state({
   formats: [] as FormatId[],
   labels: [] as string[],
-  hub: "",
+  hub: { top: "", bottom: "" } as HubText,
+  queue: "CONVERT",
+  click: false,
   listenDrag: (h: (e: DragEvent) => void) =>
     getCurrentWebview().onDragDropEvent((e) => h(e as unknown as DragEvent)),
-  listenHover: (h: (index: number | null) => void) => ipc.onWheelHover(h),
+  listenHover: (h: (hover: number | "hub" | null) => void) => ipc.onWheelHover(h),
   onPick: (index: number | null) => { ipc.wheelPick(index); },
   onDrop: (paths: string[], x: number, y: number) => { ipc.wheelDrop(paths, x, y); },
 });
@@ -30,5 +32,7 @@ ipc.onWheelShow((w) => {
   props.formats = w.formats;
   props.labels = w.labels;
   props.hub = w.hub;
+  props.queue = w.queue;
+  props.click = w.click;
 });
 export default mount(Wheel, { target, props });
