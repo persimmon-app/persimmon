@@ -15,12 +15,12 @@ use std::time::Instant;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{ClassType, MainThreadMarker};
+use objc2::{ClassType, MainThreadMarker, msg_send};
 use objc2_app_kit::{
     NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSFilePromiseReceiver, NSPasteboard,
     NSPasteboardNameDrag, NSPasteboardTypeFileURL,
 };
-use objc2_foundation::{NSArray, NSURL};
+use objc2_foundation::{NSArray, NSString, NSURL};
 
 use crate::services::{unique_paths, url_path};
 
@@ -35,12 +35,14 @@ pub const READ_BEFORE_DROP: bool = true;
 pub enum Gesture {
     /// ⇧ is held during a drag: show the wheel at `at`, the pointer in
     /// AppKit's screen coordinates (origin at the main screen's bottom
-    /// left). `files` and `promises` are what the drag carries (both empty
+    /// left). `files` and `promised` are what the drag carries (both empty
     /// when [`READ_BEFORE_DROP`] is off).
     Show {
         at: (f64, f64),
         files: Vec<PathBuf>,
-        promises: usize,
+        /// One entry per promised file with no file of its own: the type
+        /// (UTI) it declares, or "" when it declares none.
+        promised: Vec<String>,
     },
     /// The pointer moved while the wheel shows, to `at` (the same
     /// coordinates as `Show`).
@@ -226,18 +228,18 @@ fn show() -> Gesture {
     let started = Instant::now();
     let p = NSEvent::mouseLocation();
     let board = drag_board();
-    let (files, promises) = if READ_BEFORE_DROP {
+    let (files, promised) = if READ_BEFORE_DROP {
         carried(&board)
     } else {
-        (Vec::new(), 0)
+        (Vec::new(), Vec::new())
     };
     if logging() {
         eprintln!(
-            "wheel: show at ({:.0}, {:.0}); {} files, {} promises; read in {:?}; accessBehavior {:?}",
+            "wheel: show at ({:.0}, {:.0}); {} files, promises {:?}; read in {:?}; accessBehavior {:?}",
             p.x,
             p.y,
             files.len(),
-            promises,
+            promised,
             started.elapsed(),
             board.accessBehavior()
         );
@@ -245,13 +247,14 @@ fn show() -> Gesture {
     Gesture::Show {
         at: (p.x, p.y),
         files,
-        promises,
+        promised,
     }
 }
 
-/// The files a drag pasteboard holds, and how many of its items are file
-/// promises with no file of their own (a Photos asset, a Mail attachment).
-fn carried(board: &NSPasteboard) -> (Vec<PathBuf>, usize) {
+/// The files a drag pasteboard holds, and the declared type of each of its
+/// items that's a file promise with no file of its own (a Photos asset, a
+/// Mail attachment). Reads the promises' types and opens nothing.
+fn carried(board: &NSPasteboard) -> (Vec<PathBuf>, Vec<String>) {
     let classes = NSArray::from_slice(&[NSURL::class()]);
     #[allow(unsafe_code)]
     // SAFETY: the classes array holds a class object, which is what the
@@ -275,19 +278,44 @@ fn carried(board: &NSPasteboard) -> (Vec<PathBuf>, usize) {
     // SAFETY: NSPasteboardTypeFileURL is an immutable string constant
     // AppKit defines for the process's whole life.
     let file_url = unsafe { NSPasteboardTypeFileURL }.to_string();
-    let promises = board
+    let classes = NSArray::from_slice(&[NSFilePromiseReceiver::class()]);
+    #[allow(unsafe_code)]
+    // SAFETY: as above, with NSFilePromiseReceiver's class.
+    let receivers: Vec<Retained<NSFilePromiseReceiver>> =
+        unsafe { board.readObjectsForClasses_options(&classes, None) }
+            .map(|a| {
+                a.iter()
+                    .filter_map(|o| o.downcast::<NSFilePromiseReceiver>().ok())
+                    .collect()
+            })
+            .unwrap_or_default();
+    // One receiver per item that offers a promise, in the items' order.
+    let mut receivers = receivers.iter();
+    let mut types = Vec::new();
+    for item in board
         .pasteboardItems()
-        .map(|items| {
-            items
-                .iter()
-                .filter(|item| {
-                    let types: Vec<String> = item.types().iter().map(|t| t.to_string()).collect();
-                    !types.contains(&file_url) && types.iter().any(|t| promised.contains(t))
-                })
-                .count()
-        })
-        .unwrap_or(0);
-    (files, promises)
+        .iter()
+        .flat_map(|items| items.iter())
+    {
+        let offered: Vec<String> = item.types().iter().map(|t| t.to_string()).collect();
+        if !offered.iter().any(|t| promised.contains(t)) {
+            continue;
+        }
+        let receiver = receivers.next();
+        if !offered.contains(&file_url) {
+            types.push(receiver.and_then(|r| first_type(r)).unwrap_or_default());
+        }
+    }
+    (files, types)
+}
+
+/// The first type (UTI) a promise declares, if any.
+fn first_type(receiver: &NSFilePromiseReceiver) -> Option<String> {
+    #[allow(unsafe_code)]
+    // SAFETY: fileTypes takes no arguments and returns an NSArray of
+    // NSString or nil; reading it as an optional array matches that.
+    let types: Option<Retained<NSArray<NSString>>> = unsafe { msg_send![receiver, fileTypes] };
+    types?.iter().next().map(|t| t.to_string())
 }
 
 #[cfg(test)]

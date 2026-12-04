@@ -96,13 +96,60 @@ pub fn offer(reg: &Registry, paths: &[PathBuf], recent: &[FormatId]) -> Offer {
     }
 }
 
-/// The offer for `n` promised files and nothing else, which can't be read
-/// before they arrive: what a photo can become, recent formats first.
-pub fn promised(reg: &Registry, n: usize, recent: &[FormatId]) -> Offer {
+/// The format a promised file's declared type (its UTI) names, for the
+/// kinds Persimmon converts; `None` for any other.
+pub fn format_for_type(uti: &str) -> Option<FormatId> {
+    use FormatId::*;
+    Some(match uti {
+        "public.heic" | "public.heif" => Heic,
+        "public.jpeg" => Jpeg,
+        "public.png" => Png,
+        "public.tiff" => Tiff,
+        "com.compuserve.gif" => Gif,
+        "org.webmproject.webp" => Webp,
+        "public.avif" => Avif,
+        "com.apple.quicktime-movie" => Mov,
+        "public.mpeg-4" => Mp4,
+        "public.mp3" => Mp3,
+        "com.apple.m4a-audio" => M4a,
+        "com.microsoft.waveform-audio" => Wav,
+        "com.adobe.pdf" => Pdf,
+        "public.zip-archive" => Zip,
+        _ => return None,
+    })
+}
+
+/// The offer for promised files alone, which can't be read before they
+/// arrive, by the types they declare (UI-42): what those can become,
+/// recent formats first. A type it can't tell queues them all, unguessed.
+pub fn promised(reg: &Registry, types: &[String], recent: &[FormatId]) -> Offer {
+    let known = types
+        .iter()
+        .map(|t| format_for_type(t))
+        .collect::<Option<Vec<_>>>()
+        .filter(|ids| !ids.is_empty());
+    let Some(ids) = known else {
+        return Offer {
+            files: Vec::new(),
+            formats: Vec::new(),
+            hub: HubText::new("ADD TO QUEUE", &count(types.len())),
+            state: OfferState::Dimmed,
+        };
+    };
+    let formats = geometry::formats(reg, &ids, recent);
+    if formats.is_empty() {
+        // Told apart, but with nothing in common: as a drop of files.
+        return Offer {
+            files: Vec::new(),
+            formats,
+            hub: HubText::new("NOTHING FITS", &count(ids.len())),
+            state: OfferState::Dimmed,
+        };
+    }
     Offer {
         files: Vec::new(),
-        formats: geometry::formats(reg, &[FormatId::Heic], recent),
-        hub: HubText::new("", &count(n)),
+        formats,
+        hub: geometry::hub(reg, &ids),
         state: OfferState::Ready,
     }
 }
@@ -425,9 +472,9 @@ fn on_gesture(app: &AppHandle, gesture: Gesture) {
         Gesture::Show {
             at,
             files,
-            promises,
+            promised: types,
         } => {
-            if READ_BEFORE_DROP && !geometry::should_show(files.len(), promises) {
+            if READ_BEFORE_DROP && !geometry::should_show(files.len(), types.len()) {
                 return;
             }
             let reg = Registry::builtin();
@@ -435,8 +482,8 @@ fn on_gesture(app: &AppHandle, gesture: Gesture) {
             let offer = if !files.is_empty() {
                 // Read off the main thread once it shows (see `show`).
                 placeholder(&files, &recent)
-            } else if promises > 0 {
-                promised(&reg, promises, &recent)
+            } else if !types.is_empty() {
+                promised(&reg, &types, &recent)
             } else {
                 // Nothing read before the drop: the recent formats.
                 Offer {
@@ -646,7 +693,7 @@ pub(super) fn on_promise_started(
     let offer = lock(&state.wheel)
         .offer
         .clone()
-        .unwrap_or_else(|| promised(&Registry::builtin(), 1, &recent(app)));
+        .unwrap_or_else(|| promised(&Registry::builtin(), &[], &recent(app)));
     let hit = at.map_or(Hit::Hub, |(x, y)| {
         landing(geometry::hit(x, y, offer.formats.len()), armed(app))
     });
@@ -848,15 +895,19 @@ mod tests {
         assert_eq!(o.hub, hub_text("NOTHING FITS", "1 FILE"));
         assert_eq!(o.state, OfferState::Dimmed);
         assert_eq!(
-            promised(&Registry::builtin(), 1, &[]).hub,
-            hub_text("", "1 FILE")
+            promised(&Registry::builtin(), &["".into()], &[]).hub,
+            hub_text("ADD TO QUEUE", "1 FILE")
         );
     }
 
     #[test]
     fn promises_alone_offer_what_photos_become() {
-        let offer = promised(&Registry::builtin(), 3, &[Mp4, Webp]);
-        assert_eq!(offer.hub, hub_text("", "3 FILES"));
+        let offer = promised(
+            &Registry::builtin(),
+            &vec!["public.heic".to_string(); 3],
+            &[Mp4, Webp],
+        );
+        assert_eq!(offer.hub, hub_text("HEIC", "3 FILES"));
         assert_eq!(offer.formats[0], Webp, "a photo can't become MP4");
         assert!(offer.formats.contains(&Jpeg));
         assert!(offer.files.is_empty());
@@ -864,6 +915,68 @@ mod tests {
 
     /// What shows at once, inside the event monitor: no file is opened
     /// (a missing one, here, would dim the ring).
+    #[test]
+    fn a_mail_pdf_offers_what_a_pdf_can_become() {
+        let reg = Registry::builtin();
+        let o = promised(&reg, &["com.adobe.pdf".into()], &[]);
+        assert!(!o.formats.is_empty());
+        assert_eq!(o.formats, geometry::formats(&reg, &[Pdf], &[]));
+        assert_eq!(o.hub, hub_text("PDF", "1 FILE"));
+        assert_eq!(o.state, OfferState::Ready);
+    }
+
+    #[test]
+    fn a_photo_offers_photo_formats() {
+        let reg = Registry::builtin();
+        let o = promised(&reg, &["public.heic".into(), "public.jpeg".into()], &[]);
+        assert_eq!(o.formats, geometry::formats(&reg, &[Heic, Jpeg], &[]));
+        assert_eq!(o.hub, hub_text("IMAGES", "2 FILES"));
+        assert_eq!(o.state, OfferState::Ready);
+    }
+
+    #[test]
+    fn an_unknown_promise_dims_the_ring() {
+        for t in ["com.example.thing", ""] {
+            let o = promised(&Registry::builtin(), &[t.into()], &[]);
+            assert_eq!(o.state, OfferState::Dimmed, "{t:?}");
+            assert!(o.formats.is_empty());
+            assert_eq!(o.hub, hub_text("ADD TO QUEUE", "1 FILE"));
+        }
+        // One it can tell and one it can't: still queued, not guessed.
+        let o = promised(
+            &Registry::builtin(),
+            &["public.png".into(), "com.example.thing".into()],
+            &[],
+        );
+        assert_eq!(o.hub, hub_text("ADD TO QUEUE", "2 FILES"));
+    }
+
+    #[test]
+    fn a_promise_type_names_its_format() {
+        let table = [
+            ("public.heic", Heic),
+            ("public.heif", Heic),
+            ("public.jpeg", Jpeg),
+            ("public.png", Png),
+            ("public.tiff", Tiff),
+            ("com.compuserve.gif", Gif),
+            ("org.webmproject.webp", Webp),
+            ("public.avif", Avif),
+            ("com.apple.quicktime-movie", Mov),
+            ("public.mpeg-4", Mp4),
+            ("public.mp3", Mp3),
+            ("com.apple.m4a-audio", M4a),
+            ("com.microsoft.waveform-audio", Wav),
+            ("com.adobe.pdf", Pdf),
+            ("public.zip-archive", Zip),
+        ];
+        for (uti, f) in table {
+            assert_eq!(format_for_type(uti), Some(f), "{uti}");
+        }
+        assert_eq!(format_for_type("public.data"), None);
+        assert_eq!(format_for_type(""), None);
+    }
+
     #[test]
     fn a_placeholder_reads_no_file() {
         let gone = PathBuf::from("/nonexistent/a.mov");
