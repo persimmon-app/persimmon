@@ -46,6 +46,11 @@
     {/each}
   </nav>
   <main>
+    <!-- Kept while another pane shows, so an open edit waits there (UI-19),
+         as it does while the window is hidden. -->
+    <div hidden={pane !== "presets"}>
+      <PresetsPane {presets} hardware={engines?.hardware ?? null} onSave={savePreset} onDelete={deletePreset} />
+    </div>
     {#if pane === "general" && settings}
       <GeneralPane {settings} {loginError} onDropWindow={(on) => ipc.setDropWindowAtLaunch(on).then((s) => (settings = s))}
         onStartAtLogin={(on) => ipc.setStartAtLogin(on).then((s) => { settings = s; loginError = null; }, (e) => (loginError = String(e)))} />
@@ -54,8 +59,6 @@
         onBeside={() => ipc.setOutputBeside().then((s) => (settings = s))}
         onChooseFolder={() => ipc.chooseOutputFolder().then((s) => (settings = s))}
         onChooseFallback={() => ipc.chooseFallbackFolder().then((s) => (settings = s))} />
-    {:else if pane === "presets"}
-      <PresetsPane {presets} onSave={savePreset} onDelete={deletePreset} />
     {:else if pane === "engines"}
       <EnginesPane {engines} />
     {:else if pane === "finder"}

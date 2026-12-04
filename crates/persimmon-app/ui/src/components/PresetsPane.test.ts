@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { tick } from "svelte";
 import PresetsPane from "./PresetsPane.svelte";
+
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
 import { presets } from "../test/fixtures";
 
 describe("PresetsPane", () => {
@@ -86,9 +90,83 @@ describe("PresetsPane", () => {
     const onDelete = vi.fn().mockResolvedValue(null);
     render(PresetsPane, { presets, onSave: vi.fn(), onDelete });
     await fireEvent.click(screen.getByRole("button", { name: "Web image" }));
-    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete…" })).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Thumbs" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
     await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(onDelete).toHaveBeenCalledWith("thumbs");
+  });
+
+  it("an edited preset says so and can be reverted", async () => {
+    const onDirty = vi.fn();
+    render(PresetsPane, { presets, onSave: vi.fn(), onDelete: vi.fn(), onDirty });
+    await fireEvent.click(screen.getByRole("button", { name: "Thumbs" }));
+    const revert = screen.getByRole("button", { name: "Revert" }) as HTMLButtonElement;
+    expect(revert.disabled).toBe(true);
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Tiny" } });
+    expect(screen.getByText("EDITED")).toBeTruthy();
+    expect(onDirty).toHaveBeenLastCalledWith(true);
+    await fireEvent.click(revert);
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Thumbs");
+    expect(screen.queryByText("EDITED")).toBeNull();
+    expect(onDirty).toHaveBeenLastCalledWith(false);
+  });
+
+  it("leaving an edited preset asks first", async () => {
+    render(PresetsPane, { presets, onSave: vi.fn(), onDelete: vi.fn() });
+    await fireEvent.click(screen.getByRole("button", { name: "Thumbs" }));
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Tiny" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Web image" }));
+    const ask = screen.getByRole("dialog", { name: "Discard changes to Thumbs?" });
+    expect(screen.getByRole("button", { name: "Discard" }).classList.contains("destructive")).toBe(true);
+    await fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect((ask as HTMLDialogElement).open).toBe(false);
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Tiny");
+    await fireEvent.click(screen.getByRole("button", { name: "New preset" }));
+    expect(screen.getByRole("dialog", { name: "Discard changes to Thumbs?" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
+  });
+
+  it("deleting asks", async () => {
+    const onDelete = vi.fn().mockResolvedValue(null);
+    render(PresetsPane, { presets, onSave: vi.fn(), onDelete });
+    await fireEvent.click(screen.getByRole("button", { name: "Thumbs" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Delete Thumbs?" })).toBeTruthy();
+    expect(screen.getByText("Rows and rules using it keep their settings.")).toBeTruthy();
+    const action = screen.getByRole("button", { name: "Delete" });
+    expect(action.classList.contains("destructive")).toBe(true);
+    await fireEvent.click(action);
+    expect(onDelete).toHaveBeenCalledWith("thumbs");
+  });
+
+  it("the shortcut is shown, not edited", async () => {
+    render(PresetsPane, { presets, onSave: vi.fn(), onDelete: vi.fn() });
+    await fireEvent.click(screen.getByRole("button", { name: "Email video" }));
+    const shortcut = screen.getByLabelText("Shortcut");
+    expect(shortcut.tagName).toBe("OUTPUT");
+    expect(shortcut.textContent).toBe("⌘2");
+    expect(screen.getByText("Follows the order in the sidebar")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "New preset" }));
+    expect(screen.getByLabelText("Shortcut").textContent).toBe("None");
+    expect(screen.getByText("photo.png → photo.jpg")).toBeTruthy();
+  });
+
+  it("the hardware checkbox has its scope", async () => {
+    const { unmount } = render(PresetsPane, { presets, hardware: ["h264_videotoolbox"], onSave: vi.fn(), onDelete: vi.fn() });
+    await fireEvent.click(screen.getByRole("button", { name: "Email video" }));
+    const video = screen.getByRole("group", { name: "VIDEO" });
+    expect(within(video).getByLabelText(HARDWARE)).toBeTruthy();
+    expect(screen.queryByText("Applies to video only.")).toBeNull();
+    expect(screen.queryByText(/has no hardware encoder/)).toBeNull();
+    const [mode] = screen.getAllByRole("combobox");
+    await fireEvent.change(mode, { target: { value: "compress" } });
+    expect(screen.getByText("Applies to video only.")).toBeTruthy();
+    unmount();
+    render(PresetsPane, { presets, hardware: [], onSave: vi.fn(), onDelete: vi.fn() });
+    await fireEvent.click(screen.getByRole("button", { name: "Email video" }));
+    expect(screen.getByText("This Mac’s FFmpeg has no hardware encoder, so video uses software.")).toBeTruthy();
   });
 });
