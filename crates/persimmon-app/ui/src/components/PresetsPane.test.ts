@@ -97,6 +97,22 @@ describe("PresetsPane", () => {
     expect(onDelete).toHaveBeenCalledWith("thumbs");
   });
 
+  it("saving an edited preset clears EDITED", async () => {
+    let rerender: (p: object) => Promise<void> = async () => {};
+    const onSave = vi.fn(async (p: { id?: string | null; name: string }) => {
+      await rerender({ presets: presets.map((q) => (q.id === p.id ? { ...q, name: p.name } : q)) });
+      return null;
+    });
+    ({ rerender } = render(PresetsPane, { presets, onSave, onDelete: vi.fn() }));
+    await fireEvent.click(screen.getByRole("button", { name: "Thumbs" }));
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Tiny" } });
+    expect(screen.getByText("EDITED")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByText("EDITED")).toBeNull());
+    expect((screen.getByRole("button", { name: "Revert" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Tiny");
+  });
+
   it("an edited preset says so and can be reverted", async () => {
     const onDirty = vi.fn();
     render(PresetsPane, { presets, onSave: vi.fn(), onDelete: vi.fn(), onDirty });

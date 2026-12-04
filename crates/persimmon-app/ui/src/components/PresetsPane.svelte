@@ -79,17 +79,18 @@
     // Combine and Extract take none of the options (presets.rs check()).
     if (m === "combine" || m === "extract") draft.options = blank().options;
   }
-  /** After a save, the editor shows what was saved: a built-in saves as a
-   * new copy, so the copy (the one preset that wasn't there before) is
-   * selected rather than the built-in staying open. */
+  /** After a save, the editor shows what was saved, unedited: a built-in
+   * saves as a new copy, so the copy (the one preset that wasn't there
+   * before) is selected; a preset of the user's keeps its id and reopens. */
   async function save() {
     if (!draft) return;
     const before = new Set(presets.map((p) => p.id));
+    const id = draft.id;
     error = await onSave(effective($state.snapshot(draft)));
     if (error) return;
     await tick();
-    const fresh = presets.find((p) => !before.has(p.id));
-    if (fresh) edit(fresh);
+    const saved = presets.find((p) => !before.has(p.id)) ?? presets.find((p) => p.id === id);
+    if (saved) edit(saved);
   }
   async function remove() {
     deleting = false;

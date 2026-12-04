@@ -138,13 +138,16 @@ pub fn add_and_start(
     rows
 }
 
-/// Reveal opens only an output history recorded, never a path the window
-/// makes up.
+/// Reveal opens only an output history recorded, or an original a watch
+/// rule moved to its done folder and didn't put back — never a path the
+/// window makes up.
 pub fn reveal_allowed(history: &History, path: &Path) -> bool {
-    history
-        .batches()
-        .iter()
-        .any(|b| b.items.iter().any(|i| i.output.as_deref() == Some(path)))
+    history.batches().iter().any(|b| {
+        b.items.iter().any(|i| {
+            i.output.as_deref() == Some(path)
+                || (!i.restored && i.moved.as_ref().is_some_and(|m| m.to == path))
+        })
+    })
 }
 
 #[tauri::command]
@@ -1395,6 +1398,66 @@ mod tests {
         assert_eq!(quit_action(1, 0), QuitAction::Confirm);
         assert_eq!(quit_action(0, 1), QuitAction::Confirm);
         assert_eq!(quit_action(2, 3), QuitAction::Confirm);
+    }
+
+    /// History's "Reveal original" may open an original a watch rule moved
+    /// to its done folder, while it's still there (not put back).
+    #[test]
+    fn reveal_path_opens_a_moved_original() {
+        use crate::history::{Batch, History, Item, ItemOutcome, MovedOriginal, Source};
+        let dir =
+            std::env::temp_dir().join(format!("prsm-app-reveal-moved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let item = |input: &str, restored: bool| Item {
+            inputs: vec![format!("/in/{input}").into()],
+            output: Some(format!("/out/{input}.webp").into()),
+            output_size: Some(1),
+            output_mtime: None,
+            size: 1,
+            outcome: ItemOutcome::Done,
+            undone: false,
+            to: None,
+            mode: None,
+            moved: Some(MovedOriginal {
+                from: format!("/in/{input}").into(),
+                to: format!("/in/done/{input}").into(),
+                stamp: crate::watch::record::FileStamp {
+                    size: 1,
+                    secs: 0,
+                    nanos: 0,
+                },
+            }),
+            restored,
+            note: None,
+        };
+        let mut h = History::open(&dir.join("history.jsonl"));
+        h.append(Batch {
+            id: "w".into(),
+            started: 1,
+            finished: crate::history::now(),
+            source: Source::Watch,
+            preset: None,
+            mode: crate::queue::QueueMode::Convert,
+            items: vec![item("a.png", false), item("b.png", true)],
+            undone: false,
+            rule: Some("r1".into()),
+            folder: Some("/in".into()),
+        })
+        .unwrap();
+        assert!(super::reveal_allowed(
+            &h,
+            std::path::Path::new("/in/done/a.png")
+        ));
+        assert!(
+            !super::reveal_allowed(&h, std::path::Path::new("/in/done/b.png")),
+            "put back"
+        );
+        assert!(!super::reveal_allowed(
+            &h,
+            std::path::Path::new("/in/a.png")
+        ));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     fn permissions(file: &str) -> serde_json::Value {

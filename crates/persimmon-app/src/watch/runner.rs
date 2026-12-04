@@ -764,7 +764,14 @@ impl Shared {
         let total = done + lock(&rs.queue).len();
         self.update(rs, |s| {
             s.burst_done = burst_done;
-            s.state = WatchState::Converting { done, total };
+            // A folder that went (or can't be read) stays so: only the
+            // watcher says when it's back.
+            if matches!(
+                s.state,
+                WatchState::Watching | WatchState::Converting { .. }
+            ) {
+                s.state = WatchState::Converting { done, total };
+            }
             if failure.is_some() {
                 s.last_failed = failure;
             } else if s.last_failed.as_ref().is_some_and(|f| f.path == path) {
@@ -867,7 +874,11 @@ mod tests {
                 }
                 return Err(Error::new(ErrorCode::Cancelled, "cancelled"));
             }
-            std::fs::copy(input, temp).unwrap();
+            // An input gone meanwhile (its folder unplugged) fails as the
+            // engine would.
+            if std::fs::copy(input, temp).is_err() {
+                return Err(Error::new(ErrorCode::InputNotFound, "it's gone").with_file(input));
+            }
             if name.starts_with("noted") {
                 return Ok(Done::Noted(persimmon_core::error::Note {
                     kind: persimmon_core::error::NoteKind::UsedSoftware,
@@ -1289,6 +1300,24 @@ mod tests {
             .collect();
         assert!(totals.iter().all(|&t| t == 1), "totals {totals:?}");
         assert_eq!(r.engine.tries("lag.png"), 1);
+    }
+
+    /// A folder unplugged while a file converts stays missing: the end of
+    /// that file doesn't make the rule look like it works again.
+    #[test]
+    fn a_folder_gone_during_a_conversion_stays_missing() {
+        let r = rig("gone-converting");
+        let w = r.runner();
+        w.apply(vec![r.running(&r.rule())]);
+        r.png("lag.png");
+        wait("lag converting", || {
+            matches!(r.last_state(), Some(WatchState::Converting { .. }))
+        });
+        std::fs::remove_dir_all(r.input()).unwrap();
+        wait("missing", || r.last_state() == Some(WatchState::Missing));
+        settle_down();
+        assert_eq!(r.engine.tries("lag.png"), 1);
+        assert_eq!(r.last_state(), Some(WatchState::Missing));
     }
 
     #[test]
