@@ -62,9 +62,9 @@ describe("the dev mock", () => {
   });
 
   it("the wheel page takes its offer from the URL", () => {
-    expect(scenario("?offer=mixed").wheel).toMatchObject({ hub: "MIXED · 2 FILES" });
+    expect(scenario("?offer=mixed").wheel).toMatchObject({ hub: { top: "MIXED", bottom: "2 FILES" } });
     expect(scenario("?offer=none").wheel?.formats).toEqual([]);
-    expect(scenario("?offer=reading").wheel).toMatchObject({ formats: [], hub: "2 FILES" });
+    expect(scenario("?offer=reading").wheel).toMatchObject({ formats: [], hub: { top: "", bottom: "2 FILES" } });
     expect(scenario("?offer=mov").wheel?.formats[0]).toBe("mp4");
   });
 
