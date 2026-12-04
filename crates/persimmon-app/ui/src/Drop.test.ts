@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import Drop from "./Drop.svelte";
 import source from "./Drop.svelte?raw";
@@ -50,5 +50,39 @@ describe("Drop window", () => {
     handler({ payload: { type: "enter", paths: ["/x/a.zip"] } });
     await tick();
     expect(screen.getByText("Drop to extract")).toBeTruthy();
+  });
+
+  it("Photos hovering lights the panel", async () => {
+    let tell: (e: { inside: boolean; photos: boolean }) => void = () => {};
+    const { container } = render(Drop, {
+      listenDrag: () => Promise.resolve(() => {}), onDrop: vi.fn(), running: 0,
+      listenHover: (h: typeof tell) => { tell = h; return Promise.resolve(() => {}); },
+    });
+    tell({ inside: true, photos: true });
+    await tick();
+    expect(container.querySelector(".zone")?.classList.contains("hover")).toBe(true);
+    expect(screen.getByText("Drop to convert")).toBeTruthy();
+    expect(screen.getByText("From Photos")).toBeTruthy();
+    tell({ inside: false, photos: false });
+    await tick();
+    expect(container.querySelector(".zone")?.classList.contains("hover")).toBe(false);
+    expect(screen.getByText("Drop here")).toBeTruthy();
+    expect(screen.getByText("Convert")).toBeTruthy();
+  });
+
+  it("the × hides the panel", async () => {
+    const onHide = vi.fn();
+    render(Drop, { listenDrag: () => Promise.resolve(() => {}), onDrop: vi.fn(), running: 0, onHide });
+    const close = screen.getByRole("button", { name: "Hide Drop Window" });
+    expect(close.getAttribute("title")).toBe("Hide Drop Window ⌥⌘D");
+    await fireEvent.click(close);
+    expect(onHide).toHaveBeenCalledOnce();
+  });
+
+  it("the grip is there to move it", () => {
+    const { container } = render(Drop, { listenDrag: () => Promise.resolve(() => {}), onDrop: vi.fn(), running: 0 });
+    const grip = container.querySelector(".grip");
+    expect(grip).toBeTruthy();
+    expect(grip?.getAttribute("aria-hidden")).toBe("true");
   });
 });

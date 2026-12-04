@@ -24,4 +24,11 @@ describe("the drop panel", () => {
     expect(panelTitle("convert", null, false, 3)).toBe("3 added");
     expect(panelTitle("convert", null, true, 1)).toBe("1 added");
   });
+
+  it("a Photos drag says where it's from", () => {
+    expect(panelTitle("convert", null, true, 0)).toBe("Drop to convert");
+    expect(panelLine("convert", null, true)).toBe("From Photos");
+    expect(panelLine("convert", null, false)).toBe("Convert");
+    expect(panelLine("compress", null, true)).toBe("From Photos");
+  });
 });

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "drop",
-  "description": "The drop window may add dropped files (and start them) and watch the queue, and nothing else.",
+  "description": "The drop window may add dropped files (and start them), watch the queue, and hide itself, and nothing else.",
   "windows": [
     "drop"
   ],
@@ -10,6 +10,7 @@
     "allow-get-settings",
     "allow-presets",
     "allow-queue-rows",
+    "allow-toggle-drop-window",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

@@ -36,6 +36,9 @@ import type { QueueMode, SettingsView, WheelConfirm, WheelShow } from "./types";
 
 export const dropPaths = (paths: string[]) => invoke<RowView[]>("drop_paths", { paths });
 /** A promised file dropped on the panel started arriving (one per file). */
+/** The drop panel: a drag of promised files (Photos, Mail) came over it or left. */
+export const onDropHover = (f: (h: { inside: boolean; photos: boolean }) => void): Promise<UnlistenFn> =>
+  listen<{ inside: boolean; photos: boolean }>("drop-hover", (e) => f(e.payload));
 export const onPanelAdded = (f: (n: number) => void): Promise<UnlistenFn> => listen<number>("panel-added", (e) => f(e.payload));
 /** The wheel: a drop with its point, in the wheel window's points. */
 export const wheelDrop = (paths: string[], x: number, y: number) => invoke<void>("wheel_drop", { paths, x, y });

@@ -10,20 +10,40 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ptr::NonNull;
 
+use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::{MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSBackingStoreType, NSPanel, NSResponder, NSScreen, NSStatusWindowLevel, NSView, NSWindow,
-    NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSAutoresizingMaskOptions, NSBackingStoreType, NSEvent, NSFloatingWindowLevel, NSPanel,
+    NSResponder, NSScreen, NSStatusWindowLevel, NSView, NSWindow, NSWindowCollectionBehavior,
+    NSWindowDidMoveNotification, NSWindowOrderingMode, NSWindowStyleMask,
 };
-use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize};
+use objc2_foundation::{
+    NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize,
+};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 thread_local! {
     /// The panels made so far, by name: only ever touched on the main
     /// thread.
     static PANELS: RefCell<HashMap<String, Retained<NSPanel>>> = RefCell::new(HashMap::new());
+    /// The panels' move observers, kept for the app's life as the panels
+    /// are.
+    static OBSERVERS: RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+/// How high a panel floats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelLevel {
+    /// Over other apps' windows, below alerts and the menu bar: the drop
+    /// window, which stays put for a long time.
+    Floating,
+    /// Over nearly everything, for the moment it shows: the wheel.
+    Status,
 }
 
 define_class!(
@@ -40,6 +60,42 @@ define_class!(
         #[unsafe(method(canBecomeKeyWindow))]
         fn can_become_key_window(&self) -> bool {
             true
+        }
+    }
+);
+
+define_class!(
+    // SAFETY: NSView has no subclassing requirements this class breaks; it
+    // adds no instance variables.
+    #[unsafe(super(NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "PersimmonGrip"]
+    struct Grip;
+
+    impl Grip {
+        /// Takes the clicks inside it, over the webview below.
+        #[unsafe(method(hitTest:))]
+        fn hit_test(&self, point: NSPoint) -> *mut NSView {
+            if contains(self.frame(), point) {
+                let view: &NSView = self;
+                view as *const NSView as *mut NSView
+            } else {
+                std::ptr::null_mut()
+            }
+        }
+
+        /// A click on a panel that isn't key still moves it.
+        #[unsafe(method(acceptsFirstMouse:))]
+        fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
+            true
+        }
+
+        /// The window server moves the panel from here on.
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &NSEvent) {
+            if let Some(window) = self.window() {
+                window.performWindowDragWithEvent(event);
+            }
         }
     }
 );
@@ -63,6 +119,7 @@ pub fn adopt_as_panel(
     window: &impl HasWindowHandle,
     name: &str,
     takes_keys: bool,
+    level: PanelLevel,
 ) -> Result<(), String> {
     let Some(mtm) = MainThreadMarker::new() else {
         return Err("not on the main thread".into());
@@ -129,7 +186,10 @@ pub fn adopt_as_panel(
     panel.setFloatingPanel(true);
     panel.setHidesOnDeactivate(false);
     panel.setBecomesKeyOnlyIfNeeded(true);
-    panel.setLevel(NSStatusWindowLevel);
+    panel.setLevel(match level {
+        PanelLevel::Floating => NSFloatingWindowLevel,
+        PanelLevel::Status => NSStatusWindowLevel,
+    });
     panel.setCollectionBehavior(panel_behaviour());
     window.orderOut(None);
     PANELS.with(|p| p.borrow_mut().insert(name.to_string(), panel));
@@ -210,6 +270,103 @@ fn centre_of(origin: NSPoint, size: NSSize) -> (f64, f64) {
     (origin.x + size.width / 2.0, origin.y + size.height / 2.0)
 }
 
+/// Give the panel called `name` a grip across its top `height` points that
+/// moves it, over its webview; `Ok(false)` when there's no such panel.
+/// Main thread only.
+pub fn add_grip(name: &str, height: f64) -> Result<bool, String> {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Err("not on the main thread".into());
+    };
+    with_panel(name, |panel| {
+        let Some(content) = panel.contentView() else {
+            return false;
+        };
+        let bounds = content.bounds();
+        let flipped = content.isFlipped();
+        let y = if flipped {
+            0.0
+        } else {
+            bounds.size.height - height
+        };
+        let frame = NSRect::new(NSPoint::new(0.0, y), NSSize::new(bounds.size.width, height));
+        let grip = Grip::alloc(mtm).set_ivars(());
+        #[allow(unsafe_code)]
+        // SAFETY: `initWithFrame:` is NSView's designated initialiser, called
+        // once on a freshly allocated object with no ivars of its own.
+        let grip: Retained<Grip> = unsafe { msg_send![super(grip), initWithFrame: frame] };
+        // Kept at the top as the panel's width changes.
+        let top = if flipped {
+            NSAutoresizingMaskOptions::ViewMaxYMargin
+        } else {
+            NSAutoresizingMaskOptions::ViewMinYMargin
+        };
+        grip.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | top);
+        content.addSubview_positioned_relativeTo(&grip, NSWindowOrderingMode::Above, None);
+        true
+    })
+    .map(|added| added.unwrap_or(false))
+}
+
+/// Call `f` with the panel called `name`'s new origin (AppKit's screen
+/// points) each time it moves; `Ok(false)` when there's no such panel.
+/// Main thread only, and `f` is called on it.
+pub fn on_moved(name: &str, f: impl Fn((f64, f64)) + 'static) -> Result<bool, String> {
+    let Some(panel) = with_panel(name, |panel| panel.retain())? else {
+        return Ok(false);
+    };
+    let watched = panel.clone();
+    let block = RcBlock::new(move |_: NonNull<NSNotification>| {
+        let origin = watched.frame().origin;
+        f((origin.x, origin.y));
+    });
+    let object: &AnyObject = &panel;
+    #[allow(unsafe_code)]
+    // SAFETY: NSWindowDidMoveNotification is AppKit's constant for the
+    // process's life, and its object is a window, as `panel` is. With no
+    // queue the block runs where AppKit posts the notification, the main
+    // thread, where the panel's frame may be read.
+    let token = unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSWindowDidMoveNotification),
+            Some(object),
+            None,
+            &block,
+        )
+    };
+    OBSERVERS.with(|o| o.borrow_mut().push(token));
+    Ok(true)
+}
+
+/// Move the panel called `name` to `origin` (AppKit's screen points),
+/// only if it's then whole on one screen: a place on a display that's
+/// gone is forgotten, and `Ok(false)` says so (as for no such panel).
+/// Main thread only.
+pub fn move_panel(name: &str, origin: (f64, f64)) -> Result<bool, String> {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Err("not on the main thread".into());
+    };
+    let screens: Vec<NSRect> = NSScreen::screens(mtm).iter().map(|s| s.frame()).collect();
+    with_panel(name, |panel| {
+        let origin = NSPoint::new(origin.0, origin.1);
+        let fits = on_screen(origin, panel.frame().size, &screens);
+        if fits {
+            panel.setFrameOrigin(origin);
+        }
+        fits
+    })
+    .map(|moved| moved.unwrap_or(false))
+}
+
+/// Whether a `size` window at `origin` is whole inside one of `screens`.
+fn on_screen(origin: NSPoint, size: NSSize, screens: &[NSRect]) -> bool {
+    screens.iter().any(|s| {
+        origin.x >= s.origin.x
+            && origin.y >= s.origin.y
+            && origin.x + size.width <= s.origin.x + s.size.width
+            && origin.y + size.height <= s.origin.y + s.size.height
+    })
+}
+
 /// Whether `rect` holds `p`, its left and bottom edges included.
 fn contains(rect: NSRect, p: NSPoint) -> bool {
     p.x >= rect.origin.x
@@ -263,7 +420,7 @@ mod tests {
     fn off_the_main_thread_it_refuses() {
         let refused = Err("not on the main thread".to_string());
         assert_eq!(
-            adopt_as_panel(&Untouched, "drop", false),
+            adopt_as_panel(&Untouched, "drop", false, PanelLevel::Floating),
             Err("not on the main thread".to_string())
         );
         assert_eq!(set_panel_visible("drop", true), refused);
@@ -292,6 +449,30 @@ mod tests {
         // No panel by that name: nothing to show, and the caller shows the
         // window itself.
         assert!(!PANELS.with(|p| p.borrow().contains_key("unknown")));
+    }
+
+    #[test]
+    fn a_remembered_place_off_every_screen_is_forgotten() {
+        let main = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1440.0, 900.0));
+        let size = NSSize::new(160.0, 120.0);
+        assert!(on_screen(NSPoint::new(100.0, 100.0), size, &[main]));
+        assert!(!on_screen(NSPoint::new(2000.0, 100.0), size, &[main]));
+        assert!(
+            !on_screen(NSPoint::new(1400.0, 100.0), size, &[main]),
+            "half off"
+        );
+        // A second display to the left, at negative x.
+        let left = NSRect::new(NSPoint::new(-1920.0, 0.0), NSSize::new(1920.0, 1080.0));
+        assert!(on_screen(NSPoint::new(-500.0, 900.0), size, &[main, left]));
+        assert!(
+            !on_screen(NSPoint::new(-500.0, 900.0), size, &[main]),
+            "unplugged"
+        );
+        assert!(
+            !on_screen(NSPoint::new(-80.0, 100.0), size, &[main, left]),
+            "across both"
+        );
+        assert!(!on_screen(NSPoint::new(100.0, 100.0), size, &[]));
     }
 
     #[test]

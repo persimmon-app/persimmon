@@ -43,6 +43,10 @@ pub enum PromiseEvent {
     },
     /// It's complete at `path`.
     Arrived { item: u64, path: PathBuf },
+    /// A drag of promised files came over the window (`inside`), or left
+    /// it or dropped; `photos` when it's from Photos. The drop panel lights
+    /// for it, since its page never sees such a drag (UI-51).
+    Hover { inside: bool, photos: bool },
     /// It couldn't be written; the system's words, and what kind of
     /// failure it was, so the app can say it in its own (UI-46).
     Failed {
@@ -145,14 +149,24 @@ define_class!(
         #[unsafe(method(draggingEntered:))]
         fn dragging_entered(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
             if carries_promises(sender) {
+                (self.ivars().sink)(PromiseEvent::Hover {
+                    inside: true,
+                    photos: from_photos(sender),
+                });
                 NSDragOperation::Copy
             } else {
                 NSDragOperation::None
             }
         }
 
+        #[unsafe(method(draggingExited:))]
+        fn dragging_exited(&self, _sender: Option<&ProtocolObject<dyn NSDraggingInfo>>) {
+            self.left();
+        }
+
         #[unsafe(method(performDragOperation:))]
         fn perform(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
+            self.left();
             self.receive(sender)
         }
     }
@@ -175,6 +189,14 @@ fn top_left(p: NSPoint, height: f64, flipped: bool) -> (f64, f64) {
     (p.x, if flipped { p.y } else { height - p.y })
 }
 
+/// Whether a drag is from Photos.
+fn from_photos(sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
+    sender
+        .draggingPasteboard()
+        .types()
+        .is_some_and(|types| types.iter().any(|t| t.to_string() == PHOTOS_ASSET))
+}
+
 /// Whether a drag offers file promises (or a Photos asset with them).
 fn carries_promises(sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
     let wanted: Vec<String> = NSFilePromiseReceiver::readableDraggedTypes()
@@ -188,6 +210,14 @@ fn carries_promises(sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
 }
 
 impl Overlay {
+    /// The drag left the window, or dropped on it.
+    fn left(&self) {
+        (self.ivars().sink)(PromiseEvent::Hover {
+            inside: false,
+            photos: false,
+        });
+    }
+
     fn receive(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
         let pasteboard = sender.draggingPasteboard();
         let classes = NSArray::from_slice(&[NSFilePromiseReceiver::class()]);
@@ -206,9 +236,7 @@ impl Overlay {
             return false;
         }
         let ivars = self.ivars();
-        let photos = pasteboard
-            .types()
-            .is_some_and(|types| types.iter().any(|t| t.to_string() == PHOTOS_ASSET));
+        let photos = from_photos(sender);
         let drop = DROPS.fetch_add(1, Ordering::Relaxed);
         let point = self.convertPoint_fromView(sender.draggingLocation(), None);
         let at = Some(top_left(point, self.bounds().size.height, self.isFlipped()));

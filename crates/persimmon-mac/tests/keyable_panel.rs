@@ -51,16 +51,38 @@ fn main() {
     };
 
     let (_w1, _v1, wheel) = window(mtm);
-    persimmon_mac::panel::adopt_as_panel(&wheel, "wheel", true).unwrap();
+    use persimmon_mac::panel::{self, PanelLevel};
+    panel::adopt_as_panel(&wheel, "wheel", true, PanelLevel::Status).unwrap();
     assert_eq!(
         persimmon_mac::panel::takes_keys("wheel"),
         Ok(true),
         "the wheel must take the keyboard for Esc"
     );
     let (_w2, _v2, drop) = window(mtm);
-    persimmon_mac::panel::adopt_as_panel(&drop, "drop", false).unwrap();
-    assert_eq!(persimmon_mac::panel::takes_keys("drop"), Ok(false));
-    assert_eq!(persimmon_mac::panel::takes_keys("nothing"), Ok(false));
+    panel::adopt_as_panel(&drop, "drop", false, PanelLevel::Floating).unwrap();
+    assert_eq!(panel::takes_keys("drop"), Ok(false));
+    assert_eq!(panel::takes_keys("nothing"), Ok(false));
+
+    // The drop panel's grip, its move observer, and a place on no screen.
+    assert_eq!(panel::add_grip("drop", 14.0), Ok(true));
+    assert_eq!(panel::add_grip("nothing", 14.0), Ok(false));
+    let heard = std::rc::Rc::new(std::cell::Cell::new(None));
+    let tell = heard.clone();
+    assert_eq!(
+        panel::on_moved("drop", move |o| tell.set(Some(o))),
+        Ok(true)
+    );
+    assert_eq!(panel::on_moved("nothing", |_| {}), Ok(false));
+    let landed = panel::place_panel("drop", (400.0, 300.0)).unwrap();
+    assert!(landed.is_some());
+    assert!(heard.get().is_some(), "a move of the panel is heard");
+    let before = panel::panel_frame("drop").unwrap();
+    assert_eq!(panel::move_panel("drop", (1.0e6, 1.0e6)), Ok(false));
+    assert_eq!(
+        panel::panel_frame("drop").unwrap(),
+        before,
+        "left where it was"
+    );
     println!("keyable_panel: ok");
 }
 

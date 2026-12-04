@@ -6,13 +6,15 @@
 //! Services.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use persimmon_mac::panel::PanelLevel;
 use persimmon_mac::promises::{PromiseEvent, ReceiveCause};
 use persimmon_mac::services::{Service, ServiceRequest};
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::{AppState, attention, emit_note, emit_rows, lock, show_main, wheel};
+use super::{AppState, attention, change_settings, emit_note, emit_rows, lock, show_main, wheel};
 use crate::history::{Batch, Source};
 use crate::notice::{Notice, NoticeKind};
 use crate::queue::{Queue, ReceiveFailure, Received, Recipe, RowState, RowView};
@@ -182,6 +184,13 @@ pub(super) fn on_promise(app: &AppHandle, event: PromiseEvent, origin: Origin) {
                 }
             });
         }
+        PromiseEvent::Hover { inside, photos } => {
+            // Only the drop panel lights: the main window shows its own
+            // drop target, and the wheel lights its segments.
+            if origin == Origin::Panel {
+                let _ = app.emit_to("drop", "drop-hover", DropHover { inside, photos });
+            }
+        }
         PromiseEvent::Arrived { item, path } => {
             let id = lock(&state.receiving).remove(&item);
             let received = id.map(|id| state.queue().received(id, &path));
@@ -268,6 +277,54 @@ pub(super) fn on_service(app: &AppHandle, request: ServiceRequest) {
     }
 }
 
+/// `drop-hover`'s payload: a drag of promised files over the drop panel.
+#[derive(Debug, Clone, serde::Serialize)]
+struct DropHover {
+    inside: bool,
+    photos: bool,
+}
+
+/// The grip across the drop panel's top, in points.
+const GRIP: f64 = 14.0;
+/// How long the drop panel rests before where it was moved is saved.
+const SETTLE: Duration = Duration::from_millis(500);
+/// Each move of the drop panel's number: only the last one is saved.
+static MOVES: AtomicU64 = AtomicU64::new(0);
+
+/// The drop panel's grip and its place: where it was last moved to, if
+/// that's still on a screen, and saved again as it's moved (UI-51). Main
+/// thread only.
+fn place_drop_panel(app: &AppHandle) -> Result<(), String> {
+    use persimmon_mac::panel;
+    if !panel::add_grip("drop", GRIP)? {
+        return Ok(());
+    }
+    let saved = app
+        .try_state::<AppState>()
+        .and_then(|s| lock(&s.settings).drop_origin);
+    if let Some(origin) = saved {
+        panel::move_panel("drop", origin)?;
+    }
+    let app = app.clone();
+    panel::on_moved("drop", move |origin| remember_drop_origin(&app, origin))?;
+    Ok(())
+}
+
+/// Save where the drop panel was moved to, once it has rested.
+fn remember_drop_origin(app: &AppHandle, origin: (f64, f64)) {
+    let n = MOVES.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(SETTLE);
+        if MOVES.load(Ordering::SeqCst) != n {
+            return;
+        }
+        if let Some(state) = app.try_state::<AppState>() {
+            change_settings(&app, &state, |s| s.drop_origin = Some(origin));
+        }
+    });
+}
+
 /// Set up the native layer: an empty staging folder, the floating drop
 /// panel, Photos' promises in both windows, and Finder's Services. Runs on
 /// the main thread; a piece that can't be set up is reported and skipped.
@@ -298,14 +355,18 @@ pub(super) fn install(app: &AppHandle, staging: &Path) {
     }
     // After the overlays: each window's overlay moves into its panel with
     // its webview.
-    for (label, what) in [("drop", "the drop panel"), ("wheel", "the wheel")] {
+    for (label, what, level) in [
+        ("drop", "the drop panel", PanelLevel::Floating),
+        ("wheel", "the wheel", PanelLevel::Status),
+    ] {
         if let Some(window) = app.get_webview_window(label) {
             report(
                 what,
-                persimmon_mac::panel::adopt_as_panel(&window, label, label == "wheel"),
+                persimmon_mac::panel::adopt_as_panel(&window, label, label == "wheel", level),
             );
         }
     }
+    report("the drop panel's grip", place_drop_panel(app));
     let on = app
         .try_state::<AppState>()
         .is_some_and(|s| lock(&s.settings).wheel);

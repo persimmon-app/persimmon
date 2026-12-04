@@ -7,8 +7,10 @@ import type { PresetView, QueueMode } from "./types";
 const VERB: Record<QueueMode, string> = { convert: "Convert", compress: "Compress", extract: "Extract", combine: "Combine" };
 
 /** The panel's second line. A plain Convert can't name its target before
- * the files arrive, and Combine's depends on them (ruling 4). */
-export function panelLine(mode: QueueMode, preset: PresetView | null): string {
+ * the files arrive, and Combine's depends on them (ruling 4). A Photos drag
+ * hovering says where it's from (the Drop panel artboard). */
+export function panelLine(mode: QueueMode, preset: PresetView | null, photos = false): string {
+  if (photos) return "From Photos";
   if (preset) return preset.target ? `${preset.name} → ${badge(preset.target)}` : preset.name;
   return VERB[mode];
 }

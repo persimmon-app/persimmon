@@ -27,6 +27,8 @@ const props = $state({
   mode: "convert" as QueueMode,
   preset: null as PresetView | null,
   added: 0,
+  listenHover: (h: (e: { inside: boolean; photos: boolean }) => void) => ipc.onDropHover(h),
+  onHide: () => { ipc.toggleDropWindow(); },
 });
 
 /** "N added" for a second after a drop; drops in that second add up. */

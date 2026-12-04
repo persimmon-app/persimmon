@@ -21,7 +21,7 @@ pub enum OutputMode {
     Folder { folder: PathBuf },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub output: OutputMode,
@@ -43,6 +43,9 @@ pub struct Settings {
     pub first_run_seen: bool,
     /// The upgrade's wheel tip was answered.
     pub wheel_tip_seen: bool,
+    /// Where the drop window was moved to: its origin, in AppKit's screen
+    /// points. `None` until it's moved (UI-51).
+    pub drop_origin: Option<(f64, f64)>,
 }
 
 impl Default for Settings {
@@ -61,6 +64,7 @@ impl Default for Settings {
             wheel_recent: Vec::new(),
             first_run_seen: false,
             wheel_tip_seen: false,
+            drop_origin: None,
         }
     }
 }
@@ -143,7 +147,7 @@ pub fn output_policy(settings: &Settings) -> OutputPolicy {
 
 /// The settings as the windows show them: with folders named the way
 /// Finder does, the home folder as `~`.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsView {
     #[serde(flatten)]
@@ -209,6 +213,36 @@ mod tests {
             assert!(v.get(key).is_some(), "{key}: {v}");
         }
         assert_eq!(v["newInstall"], false);
+    }
+
+    #[test]
+    fn settings_from_before_still_load() {
+        let d = Dir::new("before-origin");
+        let path = d.0.join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{"output":{"mode":"beside"},"fallback":"/x","mode":"convert","dropWindow":true,"preset":null,"notificationsAsked":true,"wheel":true,"wheelRecent":["mp4"],"firstRunSeen":true,"wheelTipSeen":true}"#,
+        )
+        .unwrap();
+        let s = load(&path);
+        assert!(s.drop_window && s.wheel, "the file was read");
+        assert_eq!(s.drop_origin, None);
+        assert!(!path.with_extension("json.bad").exists());
+    }
+
+    #[test]
+    fn the_drop_window_remembers_where_it_was() {
+        let d = Dir::new("origin");
+        let path = d.0.join("Persimmon/settings.json");
+        let s = Settings {
+            drop_origin: Some((120.0, 640.0)),
+            ..Settings::default()
+        };
+        save(&path, &s).unwrap();
+        assert_eq!(load(&path).drop_origin, Some((120.0, 640.0)));
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(json["dropOrigin"], serde_json::json!([120.0, 640.0]));
     }
 
     #[test]
@@ -289,6 +323,7 @@ mod tests {
             ],
             first_run_seen: true,
             wheel_tip_seen: true,
+            drop_origin: Some((120.0, 640.0)),
         };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);

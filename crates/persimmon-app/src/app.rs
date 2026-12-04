@@ -1658,6 +1658,7 @@ mod tests {
                 "allow-get-settings",
                 "allow-presets",
                 "allow-queue-rows",
+                "allow-toggle-drop-window",
                 "core:event:allow-listen",
                 "core:event:allow-unlisten"
             ])
