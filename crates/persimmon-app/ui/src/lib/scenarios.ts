@@ -122,11 +122,13 @@ const PHASE3_HISTORY = (): BatchView[] => {
   wheel.items[0] = { ...wheel.items[0], note: "Encoded in software — this Mac’s hardware encoder isn’t available." };
   const watch = batch({ id: "watch", source: "watch", rule: "a", folder: "/Users/me/Inbox", folderLabel: "~/Inbox" });
   const moved = { from: "/Users/me/Inbox/hero.png", to: "/Users/me/Inbox/done/hero.png", stamp: { size: 1, secs: 1, nanos: 0 } };
-  watch.items[0] = { ...watch.items[0], moved, restored: false };
+  watch.items[0] = { ...watch.items[0], moved, restored: false, movedLabel: "~/Inbox/done" };
   watch.items.push({ ...watch.items[0], inputs: ["/Users/me/Inbox/back.png"], moved: { ...moved, from: "/Users/me/Inbox/back.png" }, restored: true });
   const photos = batch({ id: "photos", source: "drop" });
-  photos.items[1] = { ...photos.items[1], inputs: ["/Users/me/Library/Caches/Persimmon/promised/2-1/IMG_0901.HEIC"] };
-  return [finder, wheel, watch, photos];
+  photos.items[1] = { ...photos.items[1], inputs: ["/Users/me/Library/Caches/Persimmon/promised/2-1/IMG_0901.HEIC"], received: true };
+  const long = batch({ id: "long", source: "window", finished: NOW - 7_200, started: NOW - 7_300 });
+  long.items = Array.from({ length: 12 }, (_, n) => ({ ...long.items[0], inputs: [`/Users/me/Pictures/trip-${n + 1}.png`], output: `/Users/me/Pictures/trip-${n + 1}.webp` }));
+  return [finder, wheel, watch, photos, long];
 };
 
 const WHEELS: Record<string, WheelShow> = {

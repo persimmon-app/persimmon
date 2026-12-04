@@ -84,4 +84,39 @@ describe("HistoryBatch", () => {
     render(HistoryBatch, { batch: batch({ id: "w", source: "wheel" }), onReveal: vi.fn(), onUndo: vi.fn() });
     expect(screen.getByText("WHEEL")).toBeTruthy();
   });
+
+  it("a long batch shows five and the rest", async () => {
+    const b = batch({ id: "long" });
+    b.items = Array.from({ length: 9 }, (_, n) => ({ ...b.items[0], inputs: [`/x/p${n}.png`], output: `/x/p${n}.webp` }));
+    render(HistoryBatch, { batch: b, onReveal: vi.fn(), onUndo: vi.fn(), open: true });
+    expect(document.querySelectorAll(".files > li")).toHaveLength(5);
+    expect(screen.queryByText("p5.png → p5.webp")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "and 4 more" }));
+    expect(document.querySelectorAll(".files > li")).toHaveLength(9);
+    expect(screen.getByText("p8.png → p8.webp")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "and 4 more" })).toBeNull();
+  });
+
+  it("notes and the moved original go under the name", async () => {
+    const onReveal = vi.fn();
+    const b = batch({ id: "sub", source: "watch" });
+    b.items[0] = { ...b.items[0], note: "Encoded in software",
+      moved: { from: "/Users/me/Inbox/hero.png", to: "/Users/me/Inbox/done/hero.png", stamp: { size: 1, secs: 0, nanos: 0 } },
+      movedLabel: "~/Inbox/done" };
+    render(HistoryBatch, { batch: b, onReveal, onUndo: vi.fn(), open: true });
+    const sub = document.querySelector(".files > li .sub")!;
+    expect(sub).toBeTruthy();
+    expect(sub.textContent).toContain("Encoded in software");
+    expect(sub.textContent).toContain("Original moved to ~/Inbox/done");
+    await fireEvent.click(screen.getByRole("button", { name: "Reveal original of hero.png" }));
+    expect(onReveal).toHaveBeenCalledWith("/Users/me/Inbox/done/hero.png");
+  });
+
+  it("an item from Photos can't be retried here", async () => {
+    const b = batch({ id: "photos", source: "drop" });
+    b.items[1] = { ...b.items[1], inputs: ["/cache/Persimmon/promised/7/IMG_1.HEIC"], received: true };
+    render(HistoryBatch, { batch: b, onReveal: vi.fn(), onUndo: vi.fn(), open: true });
+    expect(screen.queryByRole("button", { name: /^Retry/ })).toBeNull();
+    expect(screen.getByText("The original came from Photos or another app — drag it in again.")).toBeTruthy();
+  });
 });

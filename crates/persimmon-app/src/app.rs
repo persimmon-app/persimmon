@@ -18,7 +18,7 @@ mod native;
 mod watching;
 mod wheel;
 
-use crate::history::{Batch, Filter, History, Source, SystemTrash, UndoReport, undoable};
+use crate::history::{Batch, Filter, History, Item, Source, SystemTrash, UndoReport, undoable};
 use crate::presets::{Preset, Presets, command, kinds, presets_dir};
 use crate::queue::{AddNote, Queue, QueueMode, Recipe, RowId, RowView, SetTarget, kinds_phrase};
 use crate::runner::Runner;
@@ -542,22 +542,85 @@ fn delete_preset(
     Ok(views)
 }
 
+/// One item as History shows it (UI-47, UI-48).
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ItemView {
+    #[serde(flatten)]
+    item: Item,
+    /// The folder a watch rule moved the original to, as shown:
+    /// `~/Inbox/done`.
+    moved_label: Option<String>,
+    /// The input came from Photos or another app through the staging
+    /// folder, which is emptied at each launch: it can't be retried here.
+    received: bool,
+}
+
 /// A batch as the windows show it: with whether it can still be undone.
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BatchView {
-    #[serde(flatten)]
-    batch: Batch,
+    id: String,
+    started: u64,
+    finished: u64,
+    source: Source,
+    preset: Option<String>,
+    mode: QueueMode,
+    items: Vec<ItemView>,
+    undone: bool,
+    rule: Option<String>,
+    folder: Option<PathBuf>,
     undoable: bool,
     /// A watch batch's folder as shown: `~/Inbox`.
     folder_label: Option<String>,
 }
 
 fn batch_view(b: &Batch) -> BatchView {
+    batch_view_in(b, native::staging())
+}
+
+/// `b` as shown, with `staging` the folder promised files arrive in.
+fn batch_view_in(b: &Batch, staging: Option<&Path>) -> BatchView {
+    let undoable = undoable(b);
+    // Every field, so a new one in `Batch` can't be left out of the view.
+    let Batch {
+        id,
+        started,
+        finished,
+        source,
+        preset,
+        mode,
+        items,
+        undone,
+        rule,
+        folder,
+    } = b.clone();
+    let items = items
+        .into_iter()
+        .map(|item| ItemView {
+            moved_label: item
+                .moved
+                .as_ref()
+                .and_then(|m| m.to.parent())
+                .map(crate::queue::tilde),
+            received: staging
+                .is_some_and(|s| item.inputs.first().is_some_and(|p| p.starts_with(s))),
+            item,
+        })
+        .collect();
     BatchView {
-        batch: b.clone(),
-        undoable: undoable(b),
-        folder_label: b.folder.as_deref().map(crate::queue::tilde),
+        folder_label: folder.as_deref().map(crate::queue::tilde),
+        id,
+        started,
+        finished,
+        source,
+        preset,
+        mode,
+        items,
+        undone,
+        rule,
+        folder,
+        undoable,
     }
 }
 
@@ -1192,6 +1255,50 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+
+    /// A line stored before items had views still loads, and reads as
+    /// neither moved nor received.
+    #[test]
+    fn an_old_batch_still_reads() {
+        let line = r#"{"id":"a","started":1,"finished":2,"source":"drop","preset":null,"mode":"convert","items":[{"inputs":["/Users/me/a.png"],"output":"/Users/me/a.webp","outputSize":1,"outputMtime":null,"size":1,"outcome":"done"}]}"#;
+        let batch: crate::history::Batch = serde_json::from_str(line).unwrap();
+        let view = super::batch_view_in(
+            &batch,
+            Some(std::path::Path::new("/cache/Persimmon/promised")),
+        );
+        assert_eq!(view.items[0].moved_label, None);
+        assert!(!view.items[0].received);
+        let json = serde_json::to_value(&view).unwrap();
+        assert_eq!(json["items"][0]["movedLabel"], serde_json::Value::Null);
+        assert_eq!(json["items"][0]["received"], false);
+        assert_eq!(json["items"][0]["outcome"], "done");
+        assert_eq!(json["source"], "drop");
+    }
+
+    /// An item whose input came through the staging folder is received;
+    /// a moved original's folder is shown with `~`.
+    #[test]
+    fn an_item_says_where_its_original_is() {
+        let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
+        let mut batch: crate::history::Batch = serde_json::from_str(r#"{"id":"a","started":1,"finished":2,"source":"drop","preset":null,"mode":"convert","items":[{"inputs":["/cache/Persimmon/promised/7/IMG_1.HEIC"],"output":null,"outputSize":null,"outputMtime":null,"size":1,"outcome":"cancelled"},{"inputs":["/Users/me/a.png"],"output":null,"outputSize":null,"outputMtime":null,"size":1,"outcome":"cancelled"}]}"#).unwrap();
+        batch.items[1].moved = Some(crate::history::MovedOriginal {
+            from: home.join("Inbox/a.png"),
+            to: home.join("Inbox/done/a.png"),
+            stamp: crate::watch::record::FileStamp {
+                size: 1,
+                secs: 0,
+                nanos: 0,
+            },
+        });
+        let view = super::batch_view_in(
+            &batch,
+            Some(std::path::Path::new("/cache/Persimmon/promised")),
+        );
+        assert!(view.items[0].received);
+        assert!(!view.items[1].received);
+        assert_eq!(view.items[1].moved_label.as_deref(), Some("~/Inbox/done"));
+        assert!(!super::batch_view_in(&batch, None).items[0].received);
+    }
 
     #[test]
     fn engines_list_the_hardware_codecs() {

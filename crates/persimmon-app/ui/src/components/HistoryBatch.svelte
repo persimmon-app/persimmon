@@ -15,6 +15,10 @@
   } = $props();
   // svelte-ignore state_referenced_locally
   let open = $state(opened);
+  /** A long batch shows its first files and a button for the rest (UI-48). */
+  const FIRST = 5;
+  let all = $state(false);
+  const shown = $derived(all ? batch.items : batch.items.slice(0, FIRST));
   const parent = (p: string) => base(p.split("/").slice(0, -1).join("/"));
 
   const base = (p: string | null) => (p ? (p.split("/").pop() ?? p) : "");
@@ -55,24 +59,41 @@
   <p class="summary">{size(inBytes)} → {size(outBytes)} · {done} done, {failed} failed · {duration}</p>
   {#if open}
     <ul class="files">
-      {#each batch.items as item, i (i)}
+      {#each shown as item, i (i)}
+        {@const name = base(item.inputs[0])}
         <li>
-          <span class="names">{base(item.inputs[0])}{#if item.output}{" → "}{base(item.output)}{/if}</span>
-          {#if item.outcome === "done"}<span class="sizes">{size(item.size)} → {size(item.outputSize ?? 0)}</span>{/if}
-          {#if item.note}{#each item.note.split("\n") as line, n (n)}<span class="note">{line}</span>{/each}{/if}
-          {#if item.outcome === "failed"}<span class="why">{item.error.reason}</span>{/if}
-          {#if item.outcome === "cancelled"}<span class="state">Cancelled</span>{/if}
-          {#if item.outcome === "failed" || item.outcome === "cancelled"}
-            <Button variant="text" size="small" ariaLabel="Retry {base(item.inputs[0])}" onclick={() => onRetry(batch.id, i)}>Retry</Button>
-          {/if}
-          {#if item.moved}<span class="state">{item.restored ? "Original put back" : `Original moved to ${parent(item.moved.to)}`}</span>{/if}
-          {#if item.undone}<span class="state">In the Trash</span>
-          {:else if item.output && item.outcome === "done"}
-            <Button variant="text" size="small" ariaLabel="Reveal {base(item.output)} in Finder" onclick={() => onReveal(item.output!)}>Reveal</Button>
+          <div class="line">
+            <span class="names">{name}{#if item.output}{" → "}{base(item.output)}{/if}</span>
+            {#if item.outcome === "done"}<span class="sizes">{size(item.size)} → {size(item.outputSize ?? 0)}</span>{/if}
+            {#if item.outcome === "failed"}<span class="why">{item.error.reason}</span>{/if}
+            {#if item.outcome === "cancelled"}<span class="state">Cancelled</span>{/if}
+            {#if (item.outcome === "failed" || item.outcome === "cancelled") && !item.received}
+              <Button variant="text" size="small" ariaLabel="Retry {name}" onclick={() => onRetry(batch.id, i)}>Retry</Button>
+            {/if}
+            {#if item.undone}<span class="state">In the Trash</span>
+            {:else if item.output && item.outcome === "done"}
+              <Button variant="text" size="small" ariaLabel="Reveal {base(item.output)} in Finder" onclick={() => onReveal(item.output!)}>Reveal</Button>
+            {/if}
+          </div>
+          {#if item.note || item.moved || (item.received && item.outcome !== "done")}
+            <div class="sub">
+              {#if item.note}{#each item.note.split("\n") as line, n (n)}<span class="note">{line}</span>{/each}{/if}
+              {#if item.moved}
+                {#if item.restored}<span class="state">Original put back</span>
+                {:else}
+                  <span class="state">Original moved to {item.movedLabel ?? parent(item.moved.to)}</span>
+                  <Button variant="text" size="small" ariaLabel="Reveal original of {name}" onclick={() => onReveal(item.moved!.to)}>Reveal original</Button>
+                {/if}
+              {/if}
+              {#if item.received && item.outcome !== "done"}<span class="state">The original came from Photos or another app — drag it in again.</span>{/if}
+            </div>
           {/if}
         </li>
       {/each}
     </ul>
+    {#if !all && batch.items.length > FIRST}
+      <div class="more"><Button variant="text" size="small" onclick={() => (all = true)}>and {batch.items.length - FIRST} more</Button></div>
+    {/if}
   {/if}
 </article>
 
@@ -87,7 +108,10 @@
   .state { font-size: var(--text-meta); color: var(--faint); }
   .summary { margin: var(--space-1) 0 0 36px; font-family: var(--font-data); font-size: var(--text-meta); color: var(--muted); }
   .files { list-style: none; margin: var(--space-2) 0 0 36px; padding: 0; }
-  li { display: flex; align-items: center; gap: var(--space-3); padding: 3px 0; }
+  li { padding: 3px 0; }
+  .line { display: flex; align-items: center; gap: var(--space-3); }
+  .sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin-top: 2px; }
+  .more { margin: var(--space-1) 0 0 36px; }
   .names { flex: 1; color: var(--text); }
   .why { font-size: var(--text-meta); color: var(--error-text); }
   .note { font-size: var(--text-meta); color: var(--muted); }

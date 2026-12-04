@@ -138,6 +138,10 @@ export type Item = {
   restored?: boolean;
   /** The engine's note beside the result, such as a fallback to software encoding. */
   note?: string | null;
+  /** The folder the original was moved to, as shown: "~/Inbox/done" (app.rs, ItemView). */
+  movedLabel?: string | null;
+  /** The input came from Photos or another app: it can't be retried from History. */
+  received?: boolean;
 } & ItemOutcome;
 
 export type HistoryFilter = "all" | "undoable" | "failed";

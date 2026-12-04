@@ -65,6 +65,24 @@ pub(super) enum Origin {
     Wheel,
 }
 
+/// The tag a batch started from `origin` gets in History (UI-30).
+pub(super) fn source_for(origin: Origin) -> Source {
+    match origin {
+        Origin::Window => Source::Window,
+        Origin::Panel => Source::Drop,
+        Origin::Wheel => Source::Wheel,
+    }
+}
+
+/// The folder promised files arrive in, once the overlays are installed.
+static STAGING: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Where promised files (Photos, Mail) arrive. It is emptied at each
+/// launch, so History can't retry what came from there.
+pub(super) fn staging() -> Option<&'static Path> {
+    STAGING.get().map(PathBuf::as_path)
+}
+
 /// A promised file's progress, from the overlay of `origin`.
 pub(super) fn on_promise(app: &AppHandle, event: PromiseEvent, origin: Origin) {
     let Some(state) = app.try_state::<AppState>() else {
@@ -119,10 +137,7 @@ pub(super) fn on_promise(app: &AppHandle, event: PromiseEvent, origin: Origin) {
                 Some(Received::Queued { view, start }) => {
                     emit_rows(app, &[*view]);
                     if start {
-                        state.runner.start_from(match origin {
-                            Origin::Wheel => Source::Wheel,
-                            _ => Source::Drop,
-                        });
+                        state.runner.start_from(source_for(origin));
                     }
                 }
                 // Cancelled meanwhile, or an extra file from one promise:
@@ -190,6 +205,7 @@ pub(super) fn on_service(app: &AppHandle, request: ServiceRequest) {
 /// the main thread; a piece that can't be set up is reported and skipped.
 pub(super) fn install(app: &AppHandle, staging: &Path) {
     persimmon_mac::promises::clear_staging(staging);
+    let _ = STAGING.set(staging.to_path_buf());
     let report = |what: &str, r: Result<(), String>| {
         if let Err(e) = r {
             eprintln!("persimmon: couldn't set up {what}: {e}");
@@ -239,6 +255,15 @@ pub(super) fn install(app: &AppHandle, staging: &Path) {
 mod tests {
     use super::*;
     use crate::history::{Batch, Item, ItemOutcome, Source};
+
+    /// A batch is tagged with where its files were dropped: the main
+    /// window, the drop panel or the wheel (UI-30).
+    #[test]
+    fn a_start_is_tagged_where_it_came_from() {
+        assert_eq!(source_for(Origin::Window), Source::Window);
+        assert_eq!(source_for(Origin::Panel), Source::Drop);
+        assert_eq!(source_for(Origin::Wheel), Source::Wheel);
+    }
     use crate::queue::{Queue, QueueMode, Recipe, RowState};
     use persimmon_core::output::OutputPolicy;
     use persimmon_core::registry::Registry;
