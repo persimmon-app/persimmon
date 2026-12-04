@@ -16,7 +16,7 @@ const segment = (i: number) => {
 };
 
 type Hover = number | "hub" | null;
-function setup(over: Partial<{ formats: FormatId[]; labels: string[]; hub: { top: string; bottom: string }; click: boolean; state: "ready" | "reading" | "dimmed"; listenHover: (h: (i: Hover) => void) => Promise<() => void> }> = {}) {
+function setup(over: Partial<{ formats: FormatId[]; labels: string[]; hub: { top: string; bottom: string }; click: boolean; state: "ready" | "reading" | "dimmed"; listenConfirm: (h: (c: { index: number | null; hub: { top: string; bottom: string } }) => void) => Promise<() => void>; listenHover: (h: (i: Hover) => void) => Promise<() => void> }> = {}) {
   let handler: Handler = () => {};
   const onPick = vi.fn();
   const onDrop = vi.fn();
@@ -193,5 +193,35 @@ describe("the wheel", () => {
     // A click on the ring adds to the queue, as a drop there does.
     await fireEvent.click(window, segment(0));
     expect(onPick).toHaveBeenLastCalledWith(null);
+  });
+
+  type Confirm = { index: number | null; hub: { top: string; bottom: string } };
+  function confirming() {
+    let tell: (c: Confirm) => void = () => {};
+    const listenConfirm = (h: (c: Confirm) => void) => { tell = h; return Promise.resolve(() => {}); };
+    return { listenConfirm, confirm: (c: Confirm) => tell(c) };
+  }
+
+  it("a confirmation lights the pick and says added", async () => {
+    const { listenConfirm, confirm } = confirming();
+    const { container } = setup({ listenConfirm });
+    confirm({ index: 1, hub: { top: "ADDED", bottom: "1 FILE" } });
+    await tick();
+    const segments = container.querySelectorAll("path.segment");
+    expect(segments[1].classList.contains("picked")).toBe(true);
+    expect(hubLines(container)).toEqual(["ADDED", "1 FILE"]);
+    expect(container.querySelector("circle.hub")?.classList.contains("confirmed")).toBe(true);
+  });
+
+  it("a new showing clears the last confirmation", async () => {
+    const { listenConfirm, confirm } = confirming();
+    const { container, rerender } = setup({ listenConfirm });
+    confirm({ index: 1, hub: { top: "ADDED", bottom: "1 FILE" } });
+    await tick();
+    await rerender({ formats: ["png", "webp"], labels: ["PNG", "WebP"], hub: { top: "JPEG", bottom: "1 FILE" } });
+    await tick();
+    expect(container.querySelector(".picked")).toBeNull();
+    expect(container.querySelector(".confirmed")).toBeNull();
+    expect(hubLines(container)).toEqual(["JPEG", "1 FILE"]);
   });
 });

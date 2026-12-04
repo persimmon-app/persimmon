@@ -11,7 +11,7 @@ if (import.meta.env.DEV) {
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import Wheel from "./Wheel.svelte";
 import * as ipc from "./lib/ipc";
-import type { FormatId, HubText, OfferState } from "./lib/types";
+import type { FormatId, HubText, OfferState, WheelConfirm } from "./lib/types";
 
 type DragEvent = { payload: { type: string; paths?: string[]; position?: { x: number; y: number } } };
 const target = document.getElementById("app");
@@ -26,6 +26,7 @@ const props = $state({
   listenDrag: (h: (e: DragEvent) => void) =>
     getCurrentWebview().onDragDropEvent((e) => h(e as unknown as DragEvent)),
   listenHover: (h: (hover: number | "hub" | null) => void) => ipc.onWheelHover(h),
+  listenConfirm: (h: (c: WheelConfirm) => void) => ipc.onWheelConfirm(h),
   onPick: (index: number | null) => { ipc.wheelPick(index); },
   onDrop: (paths: string[], x: number, y: number) => { ipc.wheelDrop(paths, x, y); },
 });

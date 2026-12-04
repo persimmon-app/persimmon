@@ -804,6 +804,14 @@ impl Queue {
         self.rows.iter().find(|r| r.id == id)?.staged.clone()
     }
 
+    /// How many rows are converting now: the Dock's badge (UI-40).
+    pub fn running(&self) -> usize {
+        self.rows
+            .iter()
+            .filter(|r| matches!(r.state, RowState::Running { .. }))
+            .count()
+    }
+
     pub fn rows(&self) -> Vec<RowView> {
         self.rows.iter().map(view).collect()
     }
@@ -1524,6 +1532,23 @@ mod tests {
             .map(|r| r.id)
             .collect();
         (ids[0], ids[1])
+    }
+
+    #[test]
+    fn running_rows_are_counted() {
+        let d = Dir::new("running-count");
+        let mut q = queue();
+        let ids: Vec<RowId> = q
+            .add(
+                &[d.put("a.png", &PNG_1X1), d.put("b.png", &PNG_1X1)],
+                QueueMode::Convert,
+            )
+            .iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(q.running(), 0);
+        q.update(ids[0], RowState::Running { fraction: None });
+        assert_eq!(q.running(), 1);
     }
 
     #[test]

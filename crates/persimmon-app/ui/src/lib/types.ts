@@ -254,3 +254,10 @@ export interface WheelShow {
 }
 
 export type OfferState = "ready" | "reading" | "dimmed";
+
+/** The choice the wheel took, shown for a moment before it goes (UI-40):
+ * the segment picked (null for the hub), and ADDED over the count. */
+export interface WheelConfirm {
+  index: number | null;
+  hub: HubText;
+}

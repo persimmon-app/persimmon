@@ -32,7 +32,7 @@ export const onRow = (f: (row: RowView) => void): Promise<UnlistenFn> =>
 export const onConfirmQuit = (f: (p: { running: number; rules: number } | null) => void): Promise<UnlistenFn> =>
   listen<{ running: number; rules: number } | null>("confirm-quit", (e) => f(e.payload));
 
-import type { QueueMode, SettingsView, WheelShow } from "./types";
+import type { QueueMode, SettingsView, WheelConfirm, WheelShow } from "./types";
 
 export const dropPaths = (paths: string[]) => invoke<RowView[]>("drop_paths", { paths });
 /** A promised file dropped on the panel started arriving (one per file). */
@@ -43,6 +43,9 @@ export const wheelDrop = (paths: string[], x: number, y: number) => invoke<void>
 export const wheelPick = (index: number | null) => invoke<void>("wheel_pick", { index });
 export const onWheelShow = (f: (w: WheelShow) => void): Promise<UnlistenFn> =>
   listen<WheelShow>("wheel-show", (e) => f(e.payload));
+/** The wheel: the choice it took, before it goes. */
+export const onWheelConfirm = (f: (c: WheelConfirm) => void): Promise<UnlistenFn> =>
+  listen<WheelConfirm>("wheel-confirm", (e) => f(e.payload));
 /** The wheel: the segment under a drag's pointer, the hub, or null. */
 export const onWheelHover = (f: (hover: number | "hub" | null) => void): Promise<UnlistenFn> =>
   listen<number | "hub" | null>("wheel-hover", (e) => f(e.payload));

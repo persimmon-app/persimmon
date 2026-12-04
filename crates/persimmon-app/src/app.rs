@@ -82,6 +82,27 @@ fn settings_view(settings: &Settings) -> SettingsView {
     v
 }
 
+/// The Dock's badge for `running` rows: none at zero (UI-40).
+pub fn badge(running: usize) -> Option<i64> {
+    (running > 0).then_some(running as i64)
+}
+
+/// Show how many rows are converting on the Dock icon, when that changed.
+/// Only the queue's rows: watch rules have their own summaries.
+fn update_badge(app: &AppHandle) {
+    static SHOWN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let running = state.queue().running();
+    if SHOWN.swap(running, std::sync::atomic::Ordering::SeqCst) == running {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_badge_count(badge(running));
+    }
+}
+
 fn emit_rows(app: &AppHandle, rows: &[RowView]) {
     for row in rows {
         let _ = app.emit("row", row);
@@ -1073,6 +1094,7 @@ pub fn run() {
             let backends = app_backends(std::env::current_exe().ok().as_deref());
             let runner = Runner::new(Arc::clone(&queue), backends, move |row| {
                 let _ = handle.emit("row", &row);
+                update_badge(&handle);
             });
             let drop_window = settings.drop_window;
             let data = file.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -1305,6 +1327,12 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_dock_shows_the_running_count() {
+        assert_eq!(super::badge(0), None);
+        assert_eq!(super::badge(3), Some(3));
+    }
 
     #[test]
     fn a_notifications_id_names_its_row() {

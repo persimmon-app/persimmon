@@ -136,6 +136,50 @@ pub fn decide(offer: &Offer, hit: Hit) -> Choice {
     }
 }
 
+/// How long the wheel shows the choice it took before it goes (UI-40).
+pub const CONFIRM: Duration = Duration::from_millis(600);
+
+/// The choice the wheel took, shown before it goes: the segment picked
+/// (none for the hub), and ADDED over the files' count.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Confirm {
+    pub index: Option<usize>,
+    pub hub: HubText,
+}
+
+/// What the wheel shows for `choice` on `offer`, for `files` files; `None`
+/// for a cancel, which hides at once.
+pub fn confirmation(offer: &Offer, choice: Choice, files: usize) -> Option<Confirm> {
+    let index = match choice {
+        Choice::Convert(t) => offer.formats.iter().position(|&f| f == t),
+        Choice::Queue => None,
+        Choice::Cancel => return None,
+    };
+    Some(Confirm {
+        index,
+        hub: HubText::new("ADDED", &count(files)),
+    })
+}
+
+/// Show `choice`'s confirmation, then hide after [`CONFIRM`] unless the
+/// wheel showed again meanwhile; a cancel hides at once.
+fn confirm_then_hide(app: &AppHandle, offer: &Offer, choice: Choice, files: usize) {
+    let Some(confirm) = confirmation(offer, choice, files) else {
+        hide(app);
+        return;
+    };
+    let shown = SHOWN.load(Ordering::SeqCst);
+    CONFIRMING.store(shown, Ordering::SeqCst);
+    let _ = app.emit_to("wheel", "wheel-confirm", &confirm);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(CONFIRM);
+        if SHOWN.load(Ordering::SeqCst) == shown {
+            hide(&app);
+        }
+    });
+}
+
 /// A click from the wheel's window: a segment, the hub (`None`), or `-1`.
 pub fn pick_hit(index: Option<i64>) -> Hit {
     match index {
@@ -182,6 +226,8 @@ pub(super) struct WheelState {
     click: bool,
     /// What last lit under a drag's pointer.
     hover: Option<Hit>,
+    /// Promised files this showing has taken so far.
+    added: usize,
 }
 
 /// `at`, in AppKit's screen points (y up), as a point in a window whose
@@ -212,6 +258,9 @@ pub fn hover_payload(hit: Option<Hit>) -> serde_json::Value {
 
 /// Each showing's number, so a late hide never hides a newer showing.
 static SHOWN: AtomicU64 = AtomicU64::new(0);
+/// The showing whose choice is being confirmed: the drag's end leaves it
+/// for [`CONFIRM`] to hide.
+static CONFIRMING: AtomicU64 = AtomicU64::new(u64::MAX);
 
 /// What the wheel's window draws: the formats and their hover labels, the
 /// hub, what a hub drop adds to, and whether it waits for a click.
@@ -302,6 +351,7 @@ fn put(app: &AppHandle, offer: Offer, click: bool) {
             offer: Some(offer),
             click,
             hover: None,
+            added: 0,
         };
     }
 }
@@ -369,7 +419,8 @@ fn on_gesture(app: &AppHandle, gesture: Gesture) {
                 let click = app
                     .try_state::<AppState>()
                     .is_some_and(|s| lock(&s.wheel).click);
-                if SHOWN.load(Ordering::SeqCst) == shown && !click {
+                let confirming = CONFIRMING.load(Ordering::SeqCst) == shown;
+                if SHOWN.load(Ordering::SeqCst) == shown && !click && !confirming {
                     hide(&app);
                 }
             });
@@ -453,13 +504,9 @@ fn take(app: &AppHandle) -> Option<(Offer, bool)> {
 pub(super) fn wheel_drop(app: AppHandle, paths: Vec<PathBuf>, x: f64, y: f64) {
     let shown = take(&app).map(|(o, _)| o);
     let offer = shown.unwrap_or_else(|| offer(&Registry::builtin(), &paths, &recent(&app)));
-    act(
-        &app,
-        &paths,
-        decide(&offer, geometry::hit(x, y, offer.formats.len())),
-        Source::Wheel,
-    );
-    hide(&app);
+    let choice = decide(&offer, geometry::hit(x, y, offer.formats.len()));
+    act(&app, &paths, choice, Source::Wheel);
+    confirm_then_hide(&app, &offer, choice, paths.len());
 }
 
 /// What a click from the wheel's window does.
@@ -492,16 +539,17 @@ pub fn on_pick(taken: Option<(Offer, bool)>, index: Option<i64>) -> Pick {
 #[tauri::command]
 pub(super) fn wheel_pick(app: AppHandle, index: Option<i64>) {
     match on_pick(take(&app), index) {
-        Pick::Act(offer, choice) => act(&app, &offer.files, choice, Source::Finder),
+        Pick::Act(offer, choice) => {
+            act(&app, &offer.files, choice, Source::Finder);
+            confirm_then_hide(&app, &offer, choice, offer.files.len());
+        }
         Pick::Keep(offer) => {
             if let Some(state) = app.try_state::<AppState>() {
                 lock(&state.wheel).offer = Some(offer);
             }
-            return;
         }
-        Pick::Close => {}
+        Pick::Close => hide(&app),
     }
-    hide(&app);
 }
 
 /// A promised file dropped on the wheel at `at` (the window's points):
@@ -550,7 +598,13 @@ pub(super) fn on_promise_started(
     };
     lock(&state.receiving).insert(item, view.id);
     emit_rows(app, &[view]);
-    hide(app);
+    // One promise starts per file: the confirmation counts them.
+    let added = {
+        let mut wheel = lock(&state.wheel);
+        wheel.added += 1;
+        wheel.added
+    };
+    confirm_then_hide(app, &offer, choice, added);
 }
 
 /// Show the wheel at the pointer for Finder's selected files (spec D3):
@@ -577,6 +631,35 @@ mod tests {
             top: top.into(),
             bottom: bottom.into(),
         }
+    }
+
+    fn mp4_gif() -> Offer {
+        Offer {
+            files: vec![PathBuf::from("/x/a.mov")],
+            formats: vec![Mp4, Gif],
+            hub: hub_text("MOV", "1 FILE"),
+            state: OfferState::Ready,
+        }
+    }
+
+    #[test]
+    fn a_pick_is_confirmed_in_the_hub() {
+        let c = confirmation(&mp4_gif(), Choice::Convert(Gif), 1).unwrap();
+        assert_eq!(c.index, Some(1));
+        assert_eq!(c.hub, hub_text("ADDED", "1 FILE"));
+    }
+
+    #[test]
+    fn a_queued_drop_lights_the_hub() {
+        let c = confirmation(&mp4_gif(), Choice::Queue, 3).unwrap();
+        assert_eq!(c.index, None);
+        assert_eq!(c.hub, hub_text("ADDED", "3 FILES"));
+    }
+
+    #[test]
+    fn a_cancel_is_not_confirmed() {
+        assert_eq!(confirmation(&mp4_gif(), Choice::Cancel, 1), None);
+        assert_eq!(CONFIRM, Duration::from_millis(600));
     }
 
     #[test]

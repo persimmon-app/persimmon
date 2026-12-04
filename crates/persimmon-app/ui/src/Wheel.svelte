@@ -3,11 +3,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { HUB, SIZE, badgeAt, hit, sector } from "./lib/wheel";
-  import type { FormatId, HubText, OfferState } from "./lib/types";
+  import type { FormatId, HubText, OfferState, WheelConfirm } from "./lib/types";
 
   type DragEvent = { payload: { type: string; paths?: string[]; position?: { x: number; y: number } } };
   type Hover = number | "hub" | null;
-  let { formats, labels, hub, queue, click: clickMode = false, state: offer = "ready", listenDrag, listenHover = () => Promise.resolve(() => {}), onPick, onDrop }: {
+  let { formats, labels, hub, queue, click: clickMode = false, state: offer = "ready", listenDrag, listenHover = () => Promise.resolve(() => {}), listenConfirm = () => Promise.resolve(() => {}), onPick, onDrop }: {
     formats: FormatId[];
     labels: string[];
     hub: HubText;
@@ -20,6 +20,8 @@
     /** What's under a drag's pointer, as the app follows it. */
     listenHover?: (h: (hover: Hover) => void) => Promise<() => void>;
     listenDrag: (h: (e: DragEvent) => void) => Promise<() => void>;
+    /** The choice the app took, shown until the wheel goes or shows again. */
+    listenConfirm?: (h: (c: WheelConfirm) => void) => Promise<() => void>;
     /** A click: a segment's index, null for the hub, -1 to cancel. */
     onPick: (index: number | null) => void;
     /** A drop, with its point in the window's points. */
@@ -27,6 +29,13 @@
   } = $props();
 
   let hovered: Hover = $state(null);
+  let confirmed = $state<WheelConfirm | null>(null);
+  // A new showing (new formats or hub) clears the last confirmation.
+  $effect(() => {
+    void formats;
+    void hub;
+    confirmed = null;
+  });
   const lit = (h: Hover): Hover =>
     h === "hub" ? "hub" : typeof h === "number" && h < formats.length && offer !== "dimmed" ? h : null;
   function point(x: number, y: number) {
@@ -42,7 +51,8 @@
   /** The hub's two lines: a hovered segment's badge over its label, a
    * hovered hub's "ADD TO" over the queue, else what the app sent. */
   const lines = $derived(
-    typeof hovered === "number" ? { top: formats[hovered].toUpperCase(), bottom: labels[hovered] ?? "" }
+    confirmed ? confirmed.hub
+    : typeof hovered === "number" ? { top: formats[hovered].toUpperCase(), bottom: labels[hovered] ?? "" }
     : hovered === "hub" ? { top: "ADD TO", bottom: `QUEUE · ${queue}` }
     : hub,
   );
@@ -63,7 +73,8 @@
       }
     });
     const offHover = listenHover((h) => { hovered = lit(h); });
-    return () => { off.then((f) => f()); offHover.then((f) => f()); };
+    const offConfirm = listenConfirm((c) => { confirmed = c; hovered = null; });
+    return () => { off.then((f) => f()); offHover.then((f) => f()); offConfirm.then((f) => f()); };
   });
 </script>
 
@@ -78,11 +89,11 @@
       <path class="ring" class:dimmed={offer === "dimmed"} d={sector(0, 1)} fill-rule="evenodd" />
     {/if}
     {#each formats as f, i (f)}
-      <path class="segment" class:hovered={hovered === i} class:reading={offer === "reading"} class:dimmed={offer === "dimmed"}
+      <path class="segment" class:hovered={hovered === i} class:picked={confirmed?.index === i} class:reading={offer === "reading"} class:dimmed={offer === "dimmed"}
         d={sector(i, formats.length)} fill-rule="evenodd" />
-      <text class="badge" x={badgeAt(i, formats.length).x} y={badgeAt(i, formats.length).y}>{f.toUpperCase()}</text>
+      <text class="badge" class:picked={confirmed?.index === i} x={badgeAt(i, formats.length).x} y={badgeAt(i, formats.length).y}>{f.toUpperCase()}</text>
     {/each}
-    <circle class="hub" class:hovered={hovered === "hub"} cx={C} cy={C} r={HUB} />
+    <circle class="hub" class:hovered={hovered === "hub"} class:confirmed={confirmed !== null} cx={C} cy={C} r={HUB} />
     {#if lines.top}<text class="hub-top" x={C} y={topY}>{lines.top}</text>{/if}
     {#if lines.bottom}<text class="hub-bottom" class:label={typeof hovered === "number"} x={C} y={bottomY}>{lines.bottom}</text>{/if}
   </svg>
@@ -111,6 +122,10 @@
   .ring.dimmed, .segment.dimmed { opacity: 0.45; }
   .hub { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
   .hub.hovered { stroke: var(--accent); }
+  .segment.picked { fill: var(--accent); stroke: var(--accent); }
+  .badge.picked { fill: var(--on-accent); }
+  .hub { transform-box: fill-box; transform-origin: center; transition: transform var(--duration-fast) var(--ease-standard); }
+  .hub.confirmed { fill: var(--accent-tint); stroke: var(--accent); transform: scale(0.96); }
   text { text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
   .badge { fill: var(--text); font-family: var(--font-data); font-size: var(--text-meta); font-weight: 600; }
   .hub-top { fill: var(--text); font-family: var(--font-data); font-size: var(--text-row); font-weight: 700; }
@@ -130,6 +145,6 @@
      panel draws no shadow of its own. */
   @media (prefers-color-scheme: light) {
     .segment, .ring, .hub, kbd { stroke: var(--control-border); border-color: var(--control-border); }
-    .segment.hovered, .hub.hovered { stroke: var(--accent); }
+    .segment.hovered, .segment.picked, .hub.hovered, .hub.confirmed { stroke: var(--accent); }
   }
 </style>
