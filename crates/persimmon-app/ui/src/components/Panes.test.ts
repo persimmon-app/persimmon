@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import EnginesPane from "./EnginesPane.svelte";
 import PrivacyPane from "./PrivacyPane.svelte";
 import AboutPane from "./AboutPane.svelte";
@@ -9,31 +9,25 @@ import GeneralPane from "./GeneralPane.svelte";
 import type { SettingsView } from "../lib/types";
 
 describe("the Settings panes", () => {
-  it("Engines names the FFmpeg in use", () => {
-    render(EnginesPane, { engines: { ffmpeg: { path: "/opt/homebrew/bin/ffmpeg", version: "8.1" }, ffmpegError: null, images: true, rar: true, version: "0.1.0", hardware: [] } });
-    expect(screen.getByText("8.1")).toBeTruthy();
-    expect(screen.getByText("/opt/homebrew/bin/ffmpeg")).toBeTruthy();
+  it("Engines draws a card per engine, and Persimmon's version below them", () => {
+    render(EnginesPane, { engines: { ffmpeg: { path: "/opt/homebrew/bin/ffmpeg", version: "8.1" }, ffmpegError: null, images: true, rar: true, version: "0.3.0", hardware: ["H.264", "HEVC"] } });
+    const ffmpeg = screen.getByRole("listitem", { name: "FFmpeg" });
+    expect(within(ffmpeg).getByText("FOUND")).toBeTruthy();
+    expect(within(ffmpeg).getByText("8.1 · /opt/homebrew/bin/ffmpeg")).toBeTruthy();
+    expect(within(ffmpeg).getByText("Video and audio")).toBeTruthy();
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(screen.getByText("Persimmon 0.3.0")).toBeTruthy();
   });
 
-  it("Engines says, in the app's words, when FFmpeg is missing", () => {
+  it("a missing FFmpeg's card says so, with its fix", () => {
     render(EnginesPane, { engines: { ffmpeg: null, images: true, rar: false, version: "0.1.0", hardware: [],
       ffmpegError: { code: "BACKEND_MISSING", file: null, reason: "ffmpeg isn't installed", fix: "Persimmon's FFmpeg is missing or damaged. Reinstall Persimmon." } } });
-    expect(screen.getByText(/Reinstall Persimmon/)).toBeTruthy();
+    const ffmpeg = screen.getByRole("listitem", { name: "FFmpeg" });
+    expect(ffmpeg.classList.contains("missing")).toBe(true);
+    expect(within(ffmpeg).getByText("MISSING")).toBeTruthy();
+    expect(within(ffmpeg).getByText(/Reinstall Persimmon/)).toBeTruthy();
+    expect(within(screen.getByRole("listitem", { name: "VideoToolbox" })).getByText("Needs FFmpeg")).toBeTruthy();
     expect(screen.getByText("Not in this build")).toBeTruthy();
-  });
-
-  it("Engines lists the codecs VideoToolbox makes", () => {
-    render(EnginesPane, { engines: { ffmpeg: { path: "/opt/homebrew/bin/ffmpeg", version: "8.1" }, ffmpegError: null,
-      images: true, rar: true, version: "0.3.0", hardware: ["H.264", "HEVC"] } });
-    expect(screen.getByText("VideoToolbox")).toBeTruthy();
-    expect(screen.getByText("H.264, HEVC")).toBeTruthy();
-  });
-
-  it("Engines says when VideoToolbox isn't there", () => {
-    render(EnginesPane, { engines: { ffmpeg: { path: "/opt/homebrew/bin/ffmpeg", version: "8.1" }, ffmpegError: null,
-      images: true, rar: true, version: "0.3.0", hardware: [] } });
-    expect(screen.getByText("VideoToolbox")).toBeTruthy();
-    expect(screen.getByText("Not available — video uses software encoders")).toBeTruthy();
   });
 
   it("Privacy says there is no network code", () => {

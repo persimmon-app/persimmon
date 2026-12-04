@@ -30,7 +30,7 @@ const SETTINGS: SettingsView = {
 };
 
 const ENGINES: EnginesView = {
-  ffmpeg: { path: "/opt/homebrew/bin/ffmpeg", version: "9.0.2" }, ffmpegError: null, images: true, rar: true, version: "0.5.0", hardware: ["H.264", "HEVC"],
+  ffmpeg: { path: "/Applications/Persimmon.app/Contents/MacOS/ffmpeg", version: "9.0.2" }, ffmpegError: null, images: true, rar: true, version: "0.5.0", hardware: ["H.264", "HEVC"],
 };
 
 let nextId = 1;
@@ -165,9 +165,9 @@ export function scenario(search: string): Scenario {
     case "history-phase3": s.history = PHASE3_HISTORY(); break;
     case "finder-on": s.settings = { ...SETTINGS, wheel: true }; break;
     case "finder-off": s.settings = { ...SETTINGS, wheel: false }; break;
-    case "engines-none": s.engines = { ...ENGINES, hardware: [] }; break;
+    case "engines-none": s.engines = { ...ENGINES, ffmpeg: { path: "/opt/homebrew/bin/ffmpeg", version: "8.1" }, hardware: [] }; break;
     case "engines-hw": s.engines = { ...ENGINES }; break;
-    case "ffmpeg-missing": s.engines = { ...ENGINES, ffmpeg: null, hardware: [], ffmpegError: { code: "BACKEND_MISSING", file: null, reason: "FFmpeg isn't installed", fix: "Install it: brew install ffmpeg" } }; break;
+    case "ffmpeg-missing": s.engines = { ...ENGINES, ffmpeg: null, hardware: [], ffmpegError: { code: "BACKEND_MISSING", file: null, reason: "FFmpeg isn't installed", fix: "Persimmon's FFmpeg is missing or damaged. Reinstall Persimmon." } }; break;
     default: break;
   }
   if (drop === "idle") s.rows = [];
