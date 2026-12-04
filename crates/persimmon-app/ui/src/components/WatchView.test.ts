@@ -49,4 +49,39 @@ describe("WatchView", () => {
     await fireEvent.focusOut(first, { relatedTarget: document.body });
     expect(p.onFocusRule).toHaveBeenLastCalledWith(null);
   });
+
+  it("a card opens and closes", async () => {
+    render(WatchView, props());
+    const chevron = screen.getByRole("button", { name: "Show details for ~/Inbox" });
+    expect(chevron.getAttribute("aria-expanded")).toBe("false");
+    await fireEvent.click(chevron);
+    const open = screen.getByRole("button", { name: "Hide details for ~/Inbox" });
+    expect(open.getAttribute("aria-expanded")).toBe("true");
+    await fireEvent.click(open);
+    expect(screen.getByRole("button", { name: "Show details for ~/Inbox" }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("a card in trouble opens itself", () => {
+    render(WatchView, props({ views: [view(), view({ id: "r2", folderLabel: "~/Scans" }, { state: "missing" })] }));
+    expect(screen.getByRole("button", { name: "Show details for ~/Inbox" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hide details for ~/Scans" })).toBeTruthy();
+  });
+
+  it("a mouse click gives a rule focus", async () => {
+    const p = props();
+    render(WatchView, p);
+    const card = screen.getByRole("article", { name: "Watch rule for ~/Scans" }).parentElement!;
+    expect(card.getAttribute("tabindex")).toBe("-1");
+    await fireEvent.pointerDown(card);
+    expect(document.activeElement).toBe(card);
+    expect(p.onFocusRule).toHaveBeenLastCalledWith("r2");
+  });
+
+  it("names each rule's preset", () => {
+    render(WatchView, props({
+      views: [view({ preset: "web-image", today: 2 })],
+      presets: [{ id: "web-image", name: "Web image" }] as never,
+    }));
+    expect(screen.getByText("*.jpg, *.png → WEBP · Web image · 2 files today")).toBeTruthy();
+  });
 });

@@ -70,6 +70,8 @@
 
   /** The watch rule with focus in Watch folders, for Scan Now and Pause. */
   let focusedRule: string | null = $state(null);
+  // Leaving Watch folders forgets the rule: its card is gone, and its blur with it.
+  $effect(() => { if (view !== "watch") focusedRule = null; });
   const ruleFocus = $derived.by(() => {
     const r = view === "watch" ? rules.find((x) => x.id === focusedRule) : undefined;
     return r ? { paused: !r.enabled } : null;
@@ -389,7 +391,7 @@
         onAdd={pick} onPick={pickTarget} onQuality={setQuality} onStart={() => ipc.start()} />
     {/if}
     {#if view === "watch"}
-      <WatchView views={rules} onFocusRule={(id) => (focusedRule = id)} startAtLogin={settings?.startAtLogin ?? false} {loginError}
+      <WatchView views={rules} {presets} onFocusRule={(id) => (focusedRule = id)} startAtLogin={settings?.startAtLogin ?? false} {loginError}
         onEdit={editRule}
         onToggle={async (id, on) => (rules = await ipc.toggleRule(id, on))}
         onCopy={(id) => ipc.copyCommand(id).then((ok) => { if (ok) messages.show({ kind: "confirmation", text: "Command copied" }); })}

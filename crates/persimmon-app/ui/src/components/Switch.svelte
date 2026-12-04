@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The switch (UI-02, the Interaction-States artboard): the canvas's pill.
      Its accessible name is `label`; `text`, if given, shows beside the pill
-     (the rule card's ACTIVE / PAUSED until UI-08). -->
+     (the Finder pane's ON / OFF). -->
 <script lang="ts">
   let { checked, label, text, disabled = false, onchange }: {
     checked: boolean; label: string; text?: string; disabled?: boolean;

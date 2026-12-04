@@ -19,6 +19,28 @@ export function statusLine(v: RuleView): string {
   }
 }
 
+export type ChipTone = "accent" | "neutral" | "attention" | "off";
+
+/** The rule's status chip (the Interaction states artboard): the accent
+ * only while it converts. */
+export function chipFor(v: RuleView): { word: string; tone: ChipTone } {
+  const s = v.status;
+  switch (s.state) {
+    case "converting": return { word: `CONVERTING ${Math.min(s.done + 1, s.total)} OF ${s.total}`, tone: "accent" };
+    case "missing": return { word: "WAITING FOR FOLDER", tone: "attention" };
+    case "unreadable":
+      return { word: s.error.code === "UNSUPPORTED_INPUT" ? "CAN’T READ" : "NEEDS ATTENTION", tone: "attention" };
+    case "paused": return { word: "PAUSED", tone: "off" };
+    default: return { word: "WATCHING", tone: "neutral" };
+  }
+}
+
+/** A collapsed card's one line: "*.jpg, *.png → WEBP · Web image · 24 files today". */
+export function ruleSummary(v: RuleView, preset: string | null): string {
+  const patterns = v.patterns.split(",").map((p) => p.trim()).filter(Boolean).join(", ");
+  return [`${patterns} → ${v.target.toUpperCase()}`, preset, today(v.today)].filter(Boolean).join(" · ");
+}
+
 /** The last file the rule couldn't convert, if any. */
 export function failedLine(v: RuleView): string | null {
   const f = v.status.lastFailed;

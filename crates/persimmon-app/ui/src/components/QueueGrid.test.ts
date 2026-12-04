@@ -20,6 +20,7 @@ const h = vi.hoisted(() => {
     handlers: {} as Record<string, (x: unknown) => void>,
     calls: [] as unknown[][],
     settings: null as unknown,
+    rules: [] as unknown[],
   };
 });
 
@@ -33,7 +34,8 @@ vi.mock("../lib/ipc", () => {
     history: empty, onHistory: listen("history"), onHistoryCleared: listen("cleared"),
     onPresets: listen("presets"), onUndoReport: listen("undo"), onRow: listen("row"),
     onConfirmQuit: listen("quit"), onSettings: listen("settings"), onQueueNote: listen("note"),
-    watchRules: empty, notifications: () => Promise.resolve("allowed"), onWatch: listen("watch"),
+    watchRules: () => Promise.resolve(h.rules),
+    scanRule: (id: string) => { h.calls.push(["scanRule", id]); return Promise.resolve(0); }, notifications: () => Promise.resolve("allowed"), onWatch: listen("watch"),
     onShowBatch: listen("show-batch"),
     setMenuState: (state: unknown) => { h.calls.push(["setMenuState", state]); return Promise.resolve(); },
     onMenu: listen("menu"),
@@ -285,5 +287,21 @@ describe("the queue grid", () => {
     h.handlers.row({ ...(h.rows[1] as object), rev: 6, fraction: 0.6 });
     await tick();
     expect(h.calls.filter((c) => c[0] === "setMenuState")).toEqual([]);
+  });
+
+  it("leaving Watch folders forgets the focused rule", async () => {
+    const { view } = await import("../test/fixtures");
+    h.rules = [view()];
+    await grid();
+    h.handlers.menu("view-watch");
+    await screen.findByRole("switch", { name: "Watch ~/Inbox" });
+    await fireEvent.focusIn(screen.getByRole("switch", { name: "Watch ~/Inbox" }));
+    h.handlers.menu("view-queue");
+    await tick();
+    h.calls.length = 0;
+    h.handlers.menu("scan-now");
+    await tick();
+    expect(h.calls.filter((c) => c[0] === "scanRule")).toEqual([]);
+    h.rules = [];
   });
 });

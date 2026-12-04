@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { failedLine, midnight, statusLine, summary } from "./watch";
+import { chipFor, failedLine, midnight, ruleSummary, statusLine, summary } from "./watch";
 import { view } from "../test/fixtures";
 
 describe("watch lines", () => {
@@ -31,5 +31,22 @@ describe("watch lines", () => {
   it("finds local midnight", () => {
     const at = new Date(2026, 10, 24, 15, 30, 12);
     expect(midnight(at)).toBe(new Date(2026, 10, 24, 0, 0, 0).getTime() / 1000);
+  });
+
+  it("the chip says what the rule is doing", () => {
+    const unreadable = (code: string) => view({}, { state: "unreadable", error: { code, file: null, reason: "r", fix: null } } as never);
+    expect(chipFor(view())).toEqual({ word: "WATCHING", tone: "neutral" });
+    expect(chipFor(view({}, { state: "converting", done: 2, total: 7 } as never))).toEqual({ word: "CONVERTING 3 OF 7", tone: "accent" });
+    expect(chipFor(view({}, { state: "converting", done: 7, total: 7 } as never))).toEqual({ word: "CONVERTING 7 OF 7", tone: "accent" });
+    expect(chipFor(view({}, { state: "missing" }))).toEqual({ word: "WAITING FOR FOLDER", tone: "attention" });
+    expect(chipFor(unreadable("UNSUPPORTED_INPUT"))).toEqual({ word: "CAN’T READ", tone: "attention" });
+    expect(chipFor(unreadable("IO"))).toEqual({ word: "NEEDS ATTENTION", tone: "attention" });
+    expect(chipFor(view({ enabled: false }, { state: "paused" }))).toEqual({ word: "PAUSED", tone: "off" });
+  });
+
+  it("a rule's summary in one line", () => {
+    expect(ruleSummary(view({ today: 24 }), "Web image")).toBe("*.jpg, *.png → WEBP · Web image · 24 files today");
+    expect(ruleSummary(view({ today: 1 }), null)).toBe("*.jpg, *.png → WEBP · 1 file today");
+    expect(ruleSummary(view(), null)).toBe("*.jpg, *.png → WEBP · No files today");
   });
 });
