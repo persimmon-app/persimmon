@@ -46,6 +46,8 @@ export const onWheelShow = (f: (w: WheelShow) => void): Promise<UnlistenFn> =>
 /** The wheel: the choice it took, before it goes. */
 export const onWheelConfirm = (f: (c: WheelConfirm) => void): Promise<UnlistenFn> =>
   listen<WheelConfirm>("wheel-confirm", (e) => f(e.payload));
+/** The wheel: the pointer moved, so a wheel an edge moved lights again. */
+export const onWheelArmed = (f: () => void): Promise<UnlistenFn> => listen("wheel-armed", () => f());
 /** The wheel: the segment under a drag's pointer, the hub, or null. */
 export const onWheelHover = (f: (hover: number | "hub" | null) => void): Promise<UnlistenFn> =>
   listen<number | "hub" | null>("wheel-hover", (e) => f(e.payload));

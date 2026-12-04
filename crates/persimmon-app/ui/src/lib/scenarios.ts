@@ -131,7 +131,7 @@ const PHASE3_HISTORY = (): BatchView[] => {
   return [finder, wheel, watch, photos, long];
 };
 
-const WHEELS: Record<string, WheelShow> = {
+const WHEELS: Record<string, Omit<WheelShow, "armed">> = {
   mov: { formats: ["mp4", "gif", "mp3", "webm", "m4a", "wav"], labels: ["MPEG-4 · H.264", "GIF · animated", "MP3 · audio", "WebM · VP9", "MPEG-4 audio · AAC", "WAV · PCM"], hub: { top: "MOV", bottom: "1 FILE" }, queue: "CONVERT", click: false, state: "ready" },
   images: { formats: ["jpeg", "webp", "png", "heic", "avif", "tiff"], labels: ["JPEG", "WebP", "PNG", "HEIC", "AVIF", "TIFF"], hub: { top: "IMAGES", bottom: "3 FILES" }, queue: "CONVERT", click: false, state: "ready" },
   mixed: { formats: [], labels: [], hub: { top: "NOTHING FITS", bottom: "2 FILES" }, queue: "CONVERT", click: false, state: "dimmed" },
@@ -143,10 +143,11 @@ const WHEELS: Record<string, WheelShow> = {
   mail: { formats: ["jpeg", "png", "webp", "heic", "tiff", "avif"], labels: ["JPEG", "PNG", "WebP", "HEIC", "TIFF", "AVIF"], hub: { top: "", bottom: "1 FILE" }, queue: "CONVERT", click: false, state: "ready" },
 };
 
-/** The wheel page's offer: `?offer=…`, waiting for a click with `&click=1`. */
+/** The wheel page's offer: `?offer=…`, waiting for a click with `&click=1`,
+ * moved off the pointer by an edge with `&armed=0`. */
 function wheelFor(q: URLSearchParams): WheelShow | null {
   const w = WHEELS[q.get("offer") ?? ""];
-  return w ? { ...w, click: q.get("click") === "1" } : null;
+  return w ? { ...w, click: q.get("click") === "1", armed: q.get("armed") !== "0" } : null;
 }
 
 const NAMES: ScenarioName[] = ["default", "long-queue", "archives", "receiving", "receiving-states", "receiving-only", "first-run", "upgrade-tip", "many-errors", "watch", "history-phase3", "finder-on", "finder-off", "engines-none", "engines-hw", "ffmpeg-missing"];

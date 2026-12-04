@@ -228,6 +228,33 @@ pub(super) struct WheelState {
     hover: Option<Hit>,
     /// Promised files this showing has taken so far.
     added: usize,
+    /// Whether a drop lands where it falls: false when an edge moved the
+    /// wheel off the pointer, until the pointer moves (UI-42).
+    armed: bool,
+    /// The pointer when it showed, in AppKit's screen points.
+    shown_at: (f64, f64),
+}
+
+/// The panel's centre that puts the circle's centre on `at`, for a panel
+/// `height` points tall: the circle sits at its top, the hint below. In
+/// AppKit's points, y up.
+pub fn wheel_centre(at: (f64, f64), height: f64) -> (f64, f64) {
+    (at.0, at.1 - (height - geometry::SIZE) / 2.0)
+}
+
+/// How far the pointer moves before a wheel an edge moved lights again.
+const ARMING: f64 = 4.0;
+
+/// Whether the pointer, shown at `shown_at` and now at `now`, has moved
+/// more than [`ARMING`] points.
+pub fn arms(shown_at: (f64, f64), now: (f64, f64)) -> bool {
+    (now.0 - shown_at.0).hypot(now.1 - shown_at.1) > ARMING
+}
+
+/// Where a drop lands: on the hub (the queue) while the wheel isn't armed,
+/// since the pointer hasn't moved to what it lies over (ruling 8).
+pub fn landing(hit: Hit, armed: bool) -> Hit {
+    if armed { hit } else { Hit::Hub }
 }
 
 /// `at`, in AppKit's screen points (y up), as a point in a window whose
@@ -273,6 +300,7 @@ struct WheelShow<'a> {
     queue: String,
     click: bool,
     state: OfferState,
+    armed: bool,
 }
 
 fn recent(app: &AppHandle) -> Vec<FormatId> {
@@ -281,10 +309,22 @@ fn recent(app: &AppHandle) -> Vec<FormatId> {
         .unwrap_or_default()
 }
 
-/// Hide the wheel, from any thread.
+/// Hide the wheel, from any thread, and clear its page: it never shows
+/// the last formats as it comes back.
 fn hide(app: &AppHandle) {
-    let _ = app.run_on_main_thread(|| {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
         let _ = persimmon_mac::panel::set_panel_visible("wheel", false);
+        let cleared = WheelShow {
+            formats: &[],
+            labels: Vec::new(),
+            hub: &HubText::new("", ""),
+            queue: String::new(),
+            click: false,
+            state: OfferState::Ready,
+            armed: true,
+        };
+        let _ = handle.emit_to("wheel", "wheel-show", &cleared);
     });
 }
 
@@ -292,8 +332,19 @@ fn hide(app: &AppHandle) {
 /// when there's no wheel panel. Main thread only.
 fn show(app: &AppHandle, at: (f64, f64), offer: Offer, click: bool) -> bool {
     SHOWN.fetch_add(1, Ordering::SeqCst);
-    if persimmon_mac::panel::place_panel("wheel", at) != Ok(true) {
+    let Ok(Some((_, _, _, height))) = persimmon_mac::panel::panel_frame("wheel") else {
         return false;
+    };
+    let centre = wheel_centre(at, height);
+    let Ok(Some(landed)) = persimmon_mac::panel::place_panel("wheel", centre) else {
+        return false;
+    };
+    // A click picks what it's on: only a drag's wheel waits to be armed.
+    let moved = (landed.0 - centre.0).hypot(landed.1 - centre.1) > 0.5;
+    if let Some(state) = app.try_state::<AppState>() {
+        let mut wheel = lock(&state.wheel);
+        wheel.armed = click || !moved;
+        wheel.shown_at = at;
     }
     let _ = persimmon_mac::panel::set_panel_visible("wheel", true);
     if click {
@@ -344,16 +395,27 @@ fn put(app: &AppHandle, offer: Offer, click: bool) {
         queue,
         click,
         state: offer.state,
+        armed: true,
+    };
+    let Some(state) = app.try_state::<AppState>() else {
+        let _ = app.emit_to("wheel", "wheel-show", &shown);
+        return;
+    };
+    let mut wheel = lock(&state.wheel);
+    // Armed as `show` placed it, or since: the files read later keep it.
+    let shown = WheelShow {
+        armed: wheel.armed,
+        ..shown
     };
     let _ = app.emit_to("wheel", "wheel-show", &shown);
-    if let Some(state) = app.try_state::<AppState>() {
-        *lock(&state.wheel) = WheelState {
-            offer: Some(offer),
-            click,
-            hover: None,
-            added: 0,
-        };
-    }
+    *wheel = WheelState {
+        offer: Some(offer),
+        click,
+        hover: None,
+        added: 0,
+        armed: wheel.armed,
+        shown_at: wheel.shown_at,
+    };
 }
 
 /// A ⇧-drag seen anywhere. On the main thread, inside the event monitor:
@@ -400,6 +462,15 @@ fn on_gesture(app: &AppHandle, gesture: Gesture) {
                 let Some(n) = wheel.offer.as_ref().map(|o| o.formats.len()) else {
                     return;
                 };
+                if !wheel.armed {
+                    // Nothing lights before the pointer moves off where an
+                    // edge left the wheel.
+                    if !arms(wheel.shown_at, at) {
+                        return;
+                    }
+                    wheel.armed = true;
+                    let _ = app.emit_to("wheel", "wheel-armed", ());
+                }
                 let lit = hover(at, frame, n);
                 if lit == wheel.hover {
                     return;
@@ -490,6 +561,12 @@ fn act(app: &AppHandle, paths: &[PathBuf], choice: Choice, source: Source) {
     }
 }
 
+/// Whether the wheel's drop lands where it falls (see [`landing`]).
+fn armed(app: &AppHandle) -> bool {
+    app.try_state::<AppState>()
+        .is_none_or(|s| lock(&s.wheel).armed)
+}
+
 /// The offer the wheel showed, taken (a drop or a click ends it).
 fn take(app: &AppHandle) -> Option<(Offer, bool)> {
     let state = app.try_state::<AppState>()?;
@@ -502,9 +579,11 @@ fn take(app: &AppHandle) -> Option<(Offer, bool)> {
 /// Files dropped on the wheel's window at `(x, y)`, its points.
 #[tauri::command]
 pub(super) fn wheel_drop(app: AppHandle, paths: Vec<PathBuf>, x: f64, y: f64) {
+    let armed = armed(&app);
     let shown = take(&app).map(|(o, _)| o);
     let offer = shown.unwrap_or_else(|| offer(&Registry::builtin(), &paths, &recent(&app)));
-    let choice = decide(&offer, geometry::hit(x, y, offer.formats.len()));
+    let hit = landing(geometry::hit(x, y, offer.formats.len()), armed);
+    let choice = decide(&offer, hit);
     act(&app, &paths, choice, Source::Wheel);
     confirm_then_hide(&app, &offer, choice, paths.len());
 }
@@ -568,7 +647,9 @@ pub(super) fn on_promise_started(
         .offer
         .clone()
         .unwrap_or_else(|| promised(&Registry::builtin(), 1, &recent(app)));
-    let hit = at.map_or(Hit::Hub, |(x, y)| geometry::hit(x, y, offer.formats.len()));
+    let hit = at.map_or(Hit::Hub, |(x, y)| {
+        landing(geometry::hit(x, y, offer.formats.len()), armed(app))
+    });
     let choice = decide(&offer, hit);
     let name = name.as_deref().unwrap_or("");
     let view = match choice {
@@ -861,6 +942,33 @@ mod tests {
         assert_eq!(local_point((100.0, 560.0), frame), (0.0, 0.0));
         assert_eq!(hover((260.0, 520.0), frame, 6), Some(Hit::Format(0)));
         assert_eq!(hover((0.0, 0.0), frame, 6), None, "outside");
+    }
+
+    #[test]
+    fn the_circle_not_the_panel_is_centred_on_the_pointer() {
+        assert_eq!(wheel_centre((500.0, 500.0), 360.0), (500.0, 480.0));
+        assert_eq!(wheel_centre((500.0, 500.0), 320.0), (500.0, 500.0));
+    }
+
+    #[test]
+    fn a_wheel_moved_off_the_edge_waits_for_the_pointer() {
+        assert!(!arms((10.0, 10.0), (12.0, 11.0)));
+        assert!(
+            !arms((10.0, 10.0), (14.0, 10.0)),
+            "4 points is not more than 4"
+        );
+        assert!(arms((10.0, 10.0), (20.0, 10.0)));
+    }
+
+    #[test]
+    fn an_unarmed_drop_adds_to_the_queue() {
+        assert_eq!(landing(Hit::Format(2), false), Hit::Hub);
+        assert_eq!(landing(Hit::Format(2), true), Hit::Format(2));
+        assert_eq!(landing(Hit::Outside, true), Hit::Outside);
+        assert_eq!(
+            decide(&mp4_gif(), landing(Hit::Format(0), false)),
+            Choice::Queue
+        );
     }
 
     #[test]

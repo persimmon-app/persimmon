@@ -7,7 +7,7 @@
 
   type DragEvent = { payload: { type: string; paths?: string[]; position?: { x: number; y: number } } };
   type Hover = number | "hub" | null;
-  let { formats, labels, hub, queue, click: clickMode = false, state: offer = "ready", listenDrag, listenHover = () => Promise.resolve(() => {}), listenConfirm = () => Promise.resolve(() => {}), onPick, onDrop }: {
+  let { formats, labels, hub, queue, click: clickMode = false, state: offer = "ready", armed = true, listenArmed = () => Promise.resolve(() => {}), listenDrag, listenHover = () => Promise.resolve(() => {}), listenConfirm = () => Promise.resolve(() => {}), onPick, onDrop }: {
     formats: FormatId[];
     labels: string[];
     hub: HubText;
@@ -17,6 +17,11 @@
     click?: boolean;
     /** Ready, reading (the recent formats, dashed), or dimmed (UI-35). */
     state?: OfferState;
+    /** False when an edge moved the wheel off the pointer: it lights
+     * nothing until the pointer moves (UI-42). */
+    armed?: boolean;
+    /** The pointer moved: the wheel lights what's under it from now on. */
+    listenArmed?: (h: () => void) => Promise<() => void>;
     /** What's under a drag's pointer, as the app follows it. */
     listenHover?: (h: (hover: Hover) => void) => Promise<() => void>;
     listenDrag: (h: (e: DragEvent) => void) => Promise<() => void>;
@@ -29,12 +34,21 @@
   } = $props();
 
   let hovered: Hover = $state(null);
+  // Armed as the app sent it, until it says the pointer moved.
+  let live = $state(true);
+  $effect(() => {
+    void formats;
+    void hub;
+    live = armed;
+  });
   let confirmed = $state<WheelConfirm | null>(null);
-  // A new showing (new formats or hub) clears the last confirmation.
+  // A new showing (new formats or hub) clears the last confirmation and
+  // what was hovered: its index may not be one of the new formats.
   $effect(() => {
     void formats;
     void hub;
     confirmed = null;
+    hovered = null;
   });
   // Click mode (UI-36): the formats are radios with a roving focus, the
   // hub a button; drag mode takes no keys but Esc.
@@ -67,7 +81,8 @@
     }
   }
   const lit = (h: Hover): Hover =>
-    h === "hub" ? "hub" : typeof h === "number" && h < formats.length && offer !== "dimmed" ? h : null;
+    !live ? null
+    : h === "hub" ? "hub" : typeof h === "number" && h < formats.length && offer !== "dimmed" ? h : null;
   function point(x: number, y: number) {
     const h = hit(x, y, formats.length);
     hovered = lit(h === "outside" || h === "ring" ? null : h);
@@ -82,7 +97,7 @@
    * hovered hub's "ADD TO" over the queue, else what the app sent. */
   const lines = $derived(
     confirmed ? confirmed.hub
-    : typeof hovered === "number" ? { top: formats[hovered].toUpperCase(), bottom: labels[hovered] ?? "" }
+    : typeof hovered === "number" && hovered < formats.length ? { top: formats[hovered].toUpperCase(), bottom: labels[hovered] ?? "" }
     : hovered === "hub" ? { top: "ADD TO", bottom: `QUEUE · ${queue}` }
     : hub,
   );
@@ -104,7 +119,8 @@
     });
     const offHover = listenHover((h) => { hovered = lit(h); });
     const offConfirm = listenConfirm((c) => { confirmed = c; hovered = null; });
-    return () => { off.then((f) => f()); offHover.then((f) => f()); offConfirm.then((f) => f()); };
+    const offArmed = listenArmed(() => { live = true; });
+    return () => { for (const o of [off, offHover, offConfirm, offArmed]) o.then((f) => f()); };
   });
 </script>
 
@@ -113,7 +129,8 @@
 <svelte:window onmousemove={(e) => point(e.clientX, e.clientY)} onclick={click}
   onkeydown={key} onblur={() => onPick(-1)} />
 
-<div class="wheel">
+<!-- Hidden, the wheel is cleared: it never shows the last formats as it comes back. -->
+<div class="wheel" class:unarmed={!live} class:cleared={!formats.length && !hub.top && !hub.bottom}>
   <svg width={SIZE} height={SIZE} viewBox="0 0 {SIZE} {SIZE}" role={clickMode ? "radiogroup" : "img"}
     aria-label={clickMode ? undefined : `${hub.top} ${hub.bottom}`.trim()} aria-labelledby={clickMode ? "hub-top hub-bottom" : undefined}>
     {#if !formats.length && offer !== "ready"}
@@ -154,7 +171,10 @@
     display: flex; flex-direction: column; align-items: center;
     font-family: var(--font-ui); -webkit-user-select: none; user-select: none; cursor: default;
   }
+  .wheel.cleared { visibility: hidden; }
   .segment { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+  /* Moved off the pointer by an edge: quieter until the pointer moves. */
+  .unarmed .segment { opacity: 0.7; }
   .segment.hovered { fill: var(--accent-tint); stroke: var(--accent); }
   /* A real format arriving after the reading placeholder fades in. */
   .segment:not(.reading) { animation: appear var(--duration-change) var(--ease-standard); }

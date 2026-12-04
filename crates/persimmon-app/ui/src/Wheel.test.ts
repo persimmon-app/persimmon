@@ -16,7 +16,7 @@ const segment = (i: number) => {
 };
 
 type Hover = number | "hub" | null;
-function setup(over: Partial<{ formats: FormatId[]; labels: string[]; hub: { top: string; bottom: string }; click: boolean; state: "ready" | "reading" | "dimmed"; listenConfirm: (h: (c: { index: number | null; hub: { top: string; bottom: string } }) => void) => Promise<() => void>; listenHover: (h: (i: Hover) => void) => Promise<() => void> }> = {}) {
+function setup(over: Partial<{ formats: FormatId[]; labels: string[]; hub: { top: string; bottom: string }; click: boolean; state: "ready" | "reading" | "dimmed"; listenConfirm: (h: (c: { index: number | null; hub: { top: string; bottom: string } }) => void) => Promise<() => void>; listenHover: (h: (i: Hover) => void) => Promise<() => void>; armed: boolean; listenArmed: (h: () => void) => Promise<() => void> }> = {}) {
   let handler: Handler = () => {};
   const onPick = vi.fn();
   const onDrop = vi.fn();
@@ -223,6 +223,35 @@ describe("the wheel", () => {
     expect(container.querySelector(".picked")).toBeNull();
     expect(container.querySelector(".confirmed")).toBeNull();
     expect(hubLines(container)).toEqual(["JPEG", "1 FILE"]);
+  });
+
+  it("an unarmed wheel lights nothing", async () => {
+    let arm: () => void = () => {};
+    const { container } = setup({ armed: false, listenArmed: (h) => { arm = h; return Promise.resolve(() => {}); } });
+    await fireEvent.mouseMove(window, segment(0));
+    expect(container.querySelector("path.segment.hovered")).toBeNull();
+    expect(container.querySelector(".wheel")?.classList.contains("unarmed")).toBe(true);
+    arm();
+    await tick();
+    await fireEvent.mouseMove(window, segment(0));
+    expect(container.querySelectorAll("path.segment")[0].classList.contains("hovered")).toBe(true);
+    expect(container.querySelector(".wheel")?.classList.contains("unarmed")).toBe(false);
+  });
+
+  it("a cleared wheel draws nothing", async () => {
+    const { container, rerender } = setup();
+    expect(container.querySelector(".wheel")?.classList.contains("cleared")).toBe(false);
+    await rerender({ formats: [], labels: [], hub: { top: "", bottom: "" } });
+    expect(container.querySelector(".wheel")?.classList.contains("cleared")).toBe(true);
+  });
+
+  it("a new showing forgets what was hovered", async () => {
+    const { container, rerender } = setup();
+    await fireEvent.mouseMove(window, segment(5));
+    expect(container.querySelectorAll("path.segment")[5].classList.contains("hovered")).toBe(true);
+    await rerender({ formats: [], labels: [], hub: { top: "", bottom: "" } });
+    expect(container.querySelector(".wheel")?.classList.contains("cleared")).toBe(true);
+    expect(container.querySelector(".hub-top")).toBeNull();
   });
 
   describe("in click mode", () => {

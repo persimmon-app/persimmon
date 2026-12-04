@@ -181,9 +181,9 @@ pub fn focus_panel(name: &str) -> Result<bool, String> {
 
 /// Centre the panel called `name` on `centre`, a point in AppKit's screen
 /// coordinates (origin at the bottom left of the main screen), kept whole
-/// on the screen that point is on; `Ok(false)` when there's no such
-/// panel. Main thread only.
-pub fn place_panel(name: &str, centre: (f64, f64)) -> Result<bool, String> {
+/// on the screen that point is on. The centre it landed on, which an edge
+/// may have moved; `Ok(None)` when there's no such panel. Main thread only.
+pub fn place_panel(name: &str, centre: (f64, f64)) -> Result<Option<(f64, f64)>, String> {
     let Some(mtm) = MainThreadMarker::new() else {
         return Err("not on the main thread".into());
     };
@@ -201,8 +201,13 @@ pub fn place_panel(name: &str, centre: (f64, f64)) -> Result<bool, String> {
             None => NSPoint::new(centre.0 - size.width / 2.0, centre.1 - size.height / 2.0),
         };
         panel.setFrameOrigin(origin);
+        centre_of(origin, size)
     })
-    .map(|done| done.is_some())
+}
+
+/// The centre of a `size` window at `origin`.
+fn centre_of(origin: NSPoint, size: NSSize) -> (f64, f64) {
+    (origin.x + size.width / 2.0, origin.y + size.height / 2.0)
 }
 
 /// Whether `rect` holds `p`, its left and bottom edges included.
@@ -262,7 +267,10 @@ mod tests {
             Err("not on the main thread".to_string())
         );
         assert_eq!(set_panel_visible("drop", true), refused);
-        assert_eq!(place_panel("drop", (100.0, 100.0)), refused);
+        assert_eq!(
+            place_panel("drop", (100.0, 100.0)),
+            Err("not on the main thread".to_string())
+        );
         assert_eq!(focus_panel("wheel"), refused);
         assert_eq!(
             panel_frame("wheel"),
@@ -275,11 +283,29 @@ mod tests {
         let refused = Err("not on the main thread".to_string());
         for name in ["drop", "wheel", "unknown"] {
             assert_eq!(set_panel_visible(name, false), refused, "{name}");
-            assert_eq!(place_panel(name, (0.0, 0.0)), refused, "{name}");
+            assert_eq!(
+                place_panel(name, (0.0, 0.0)),
+                Err("not on the main thread".to_string()),
+                "{name}"
+            );
         }
         // No panel by that name: nothing to show, and the caller shows the
         // window itself.
         assert!(!PANELS.with(|p| p.borrow().contains_key("unknown")));
+    }
+
+    #[test]
+    fn a_clamped_panel_reports_where_it_landed() {
+        let screen = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1440.0, 900.0));
+        let size = NSSize::new(320.0, 360.0);
+        assert_eq!(
+            centre_of(placed(size, (10.0, 10.0), screen), size),
+            (160.0, 180.0)
+        );
+        assert_eq!(
+            centre_of(placed(size, (720.0, 450.0), screen), size),
+            (720.0, 450.0)
+        );
     }
 
     #[test]

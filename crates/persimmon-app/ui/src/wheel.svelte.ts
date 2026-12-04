@@ -23,6 +23,8 @@ const props = $state({
   queue: "CONVERT",
   click: false,
   state: "ready" as OfferState,
+  armed: true,
+  listenArmed: (h: () => void) => ipc.onWheelArmed(h),
   listenDrag: (h: (e: DragEvent) => void) =>
     getCurrentWebview().onDragDropEvent((e) => h(e as unknown as DragEvent)),
   listenHover: (h: (hover: number | "hub" | null) => void) => ipc.onWheelHover(h),
@@ -37,5 +39,6 @@ ipc.onWheelShow((w) => {
   props.queue = w.queue;
   props.click = w.click;
   props.state = w.state;
+  props.armed = w.armed;
 });
 export default mount(Wheel, { target, props });

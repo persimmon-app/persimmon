@@ -251,6 +251,9 @@ export interface WheelShow {
   /** Ready; reading the files, with the recent formats standing in; or
    * dimmed, when nothing fits (UI-35). */
   state: OfferState;
+  /** False when an edge moved it off the pointer: it lights nothing
+   * until the pointer moves (UI-42). */
+  armed: boolean;
 }
 
 export type OfferState = "ready" | "reading" | "dimmed";
