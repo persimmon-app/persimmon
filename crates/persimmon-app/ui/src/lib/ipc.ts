@@ -102,7 +102,8 @@ export const ruleDraft = (rule: Rule) => invoke<RuleDraftView>("rule_draft", { r
 export const saveRule = (rule: Rule, existing: boolean) => invoke<RuleView[]>("save_rule", { rule, existing, since: midnight(new Date()) });
 export const toggleRule = (id: string, on: boolean) => invoke<RuleView[]>("toggle_rule", { id, on, since: midnight(new Date()) });
 export const removeRule = (id: string) => invoke<RuleView[]>("remove_rule", { id, since: midnight(new Date()) });
-export const scanRule = (id: string) => invoke<void>("scan_rule", { id });
+/** How many new files it found; null for a rule that isn't running. */
+export const scanRule = (id: string) => invoke<number | null>("scan_rule", { id });
 export const copyCommand = (id: string) => invoke<boolean>("copy_command", { id });
 /** Rejects with the reason when macOS refuses. */
 export const setStartAtLogin = (on: boolean) => invoke<SettingsView>("set_start_at_login", { on });

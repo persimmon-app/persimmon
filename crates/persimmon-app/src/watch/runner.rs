@@ -200,6 +200,13 @@ struct RuleShared {
     /// The watcher thread's token: cancelled with the rule, or by Scan now
     /// to start the watcher again.
     watching: Mutex<CancelToken>,
+    /// The file being converted, which a new watcher mustn't queue again.
+    current: Mutex<Option<PathBuf>>,
+    /// Watcher threads alive now, and the most there have been at once.
+    #[cfg(test)]
+    live_watchers: std::sync::atomic::AtomicUsize,
+    #[cfg(test)]
+    peak_watchers: std::sync::atomic::AtomicUsize,
 }
 
 struct RuleRun {
@@ -309,16 +316,37 @@ impl WatchRunner {
 
     /// Look at the rule's folder again now: its watcher starts again, and
     /// the file being converted, the queue, the burst and the rule's last
-    /// failure carry on as they are.
-    pub fn scan(&self, id: &str) {
+    /// failure carry on as they are. How many files it found that weren't
+    /// already queued, converting or done (UI-52); None for a rule that
+    /// isn't running (paused, or unknown).
+    pub fn scan(&self, id: &str) -> Option<usize> {
         let mut runs = lock(&self.shared.runs);
-        let Some(run) = runs.get_mut(id) else {
-            return;
+        let run = runs.get_mut(id)?;
+        let found = {
+            let rs = &run.shared;
+            let files = files_in(&rs.running.spec).unwrap_or_default();
+            let record = lock(&rs.record);
+            let queue = lock(&rs.queue);
+            let current = lock(&rs.current);
+            files
+                .iter()
+                .filter(|p| current.as_deref() != Some(p.as_path()) && !queue.contains(p))
+                .filter(|p| {
+                    std::fs::metadata(p)
+                        .ok()
+                        .and_then(|m| FileStamp::of(&m))
+                        .is_some_and(|st| !record.handled(p, st))
+                })
+                .count()
         };
-        let old = std::mem::replace(&mut *lock(&run.shared.watching), CancelToken::new());
-        old.cancel();
-        let watcher = std::mem::replace(&mut run.watcher, self.shared.spawn_watcher(&run.shared));
-        let _ = watcher.join();
+        // The old watcher ends before the new one starts, so the two never
+        // overlap (D9).
+        lock(&run.shared.watching).cancel();
+        let old = std::mem::replace(&mut run.watcher, std::thread::spawn(|| {}));
+        let _ = old.join();
+        *lock(&run.shared.watching) = CancelToken::new();
+        run.watcher = self.shared.spawn_watcher(&run.shared);
+        Some(found)
     }
 
     pub fn statuses(&self) -> Vec<RuleStatus> {
@@ -433,6 +461,11 @@ impl Shared {
             streak: Mutex::new(0),
             notify_each: AtomicBool::new(running.rule.notify_each),
             watching: Mutex::new(CancelToken::new()),
+            current: Mutex::new(None),
+            #[cfg(test)]
+            live_watchers: Default::default(),
+            #[cfg(test)]
+            peak_watchers: Default::default(),
             running,
         });
         let mut status = RuleStatus::new(&id, WatchState::Watching);
@@ -502,6 +535,8 @@ impl Shared {
     /// unreadable folder), then queue each ready file the record doesn't
     /// already hold as it is.
     fn watch(&self, rs: &RuleShared, cancel: &CancelToken) {
+        #[cfg(test)]
+        let _alive = Alive::new(rs);
         let spec = &rs.running.spec;
         loop {
             if cancel.is_cancelled() {
@@ -550,8 +585,10 @@ impl Shared {
                             .ok()
                             .and_then(|m| FileStamp::of(&m));
                         let handled = stamp.is_none_or(|st| lock(&rs.record).handled(&path, st));
+                        // The file being converted is neither new nor waiting.
+                        let converting = lock(&rs.current).as_deref() == Some(path.as_path());
                         let mut queue = lock(&rs.queue);
-                        if !handled && !queue.contains(&path) {
+                        if !handled && !converting && !queue.contains(&path) {
                             queue.push_back(path);
                             rs.wake.notify_all();
                         }
@@ -572,6 +609,8 @@ impl Shared {
                         return;
                     }
                     if let Some(p) = queue.pop_front() {
+                        // Converting from here, with no moment in neither.
+                        *lock(&rs.current) = Some(p.clone());
                         break p;
                     }
                     queue = rs
@@ -582,6 +621,7 @@ impl Shared {
                 }
             };
             self.convert(rs, &path);
+            *lock(&rs.current) = None;
             if rs.cancel.is_cancelled() {
                 return;
             }
@@ -732,6 +772,26 @@ impl Shared {
                 s.last_failed = None;
             }
         });
+    }
+}
+
+/// Counts a watcher thread while it lives (tests only).
+#[cfg(test)]
+struct Alive<'a>(&'a RuleShared);
+
+#[cfg(test)]
+impl<'a> Alive<'a> {
+    fn new(rs: &'a RuleShared) -> Alive<'a> {
+        let now = rs.live_watchers.fetch_add(1, Ordering::SeqCst) + 1;
+        rs.peak_watchers.fetch_max(now, Ordering::SeqCst);
+        Alive(rs)
+    }
+}
+
+#[cfg(test)]
+impl Drop for Alive<'_> {
+    fn drop(&mut self) {
+        self.0.live_watchers.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -1190,6 +1250,70 @@ mod tests {
                 .iter()
                 .any(|p| p.1 == "d.png → d.webp")
         });
+    }
+
+    #[test]
+    fn scan_now_counts_what_it_finds() {
+        let r = rig("scan-count");
+        let w = r.runner();
+        w.apply(vec![r.running(&r.rule())]);
+        settle_down();
+        r.png("a.png");
+        r.png("b.png");
+        assert_eq!(w.scan("r1"), Some(2));
+        wait("both converted", || r.results().len() == 2);
+        assert_eq!(w.scan("r1"), Some(0));
+    }
+
+    #[test]
+    fn scan_now_counts_a_converting_file_once() {
+        let r = rig("scan-converting");
+        let w = r.runner();
+        w.apply(vec![r.running(&r.rule())]);
+        r.png("lag.png");
+        wait("lag converting", || {
+            matches!(r.last_state(), Some(WatchState::Converting { .. }))
+        });
+        assert_eq!(w.scan("r1"), Some(0));
+        wait("lag converted", || r.results() == ["lag.webp"]);
+        settle_down();
+        let totals: Vec<usize> = r
+            .statuses
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|s| match s.state {
+                WatchState::Converting { total, .. } => Some(total),
+                _ => None,
+            })
+            .collect();
+        assert!(totals.iter().all(|&t| t == 1), "totals {totals:?}");
+        assert_eq!(r.engine.tries("lag.png"), 1);
+    }
+
+    #[test]
+    fn scan_now_stops_the_old_watcher_first() {
+        let r = rig("scan-order");
+        let w = r.runner();
+        w.apply(vec![r.running(&r.rule())]);
+        wait("watching", || r.last_state() == Some(WatchState::Watching));
+        for _ in 0..20 {
+            w.scan("r1");
+        }
+        let runs = lock(&w.shared.runs);
+        let peak = runs["r1"].shared.peak_watchers.load(Ordering::SeqCst);
+        assert_eq!(peak, 1, "two watchers ran at once");
+    }
+
+    #[test]
+    fn scan_now_on_a_paused_rule_does_nothing() {
+        let r = rig("scan-paused");
+        let w = r.runner();
+        let mut rule = r.rule();
+        rule.enabled = false;
+        w.apply(vec![r.running(&rule)]);
+        assert_eq!(w.scan("r1"), None);
+        assert_eq!(w.scan("nope"), None);
     }
 
     #[test]

@@ -78,7 +78,7 @@ function commandsFor(s: Scenario): Record<string, (a: Record<string, unknown>) =
     save_rule: rules,
     toggle_rule: rules,
     remove_rule: (a) => rules().filter((r) => r.id !== a.id),
-    scan_rule: () => null,
+    scan_rule: () => 3,
     copy_command: () => true,
     notifications: () => s.notifications,
     open_notification_settings: () => true,

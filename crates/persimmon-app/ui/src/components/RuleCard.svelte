@@ -68,7 +68,8 @@
       </div>
       <div class="actions">
         <Button variant="text" size="small" ariaLabel="Edit the rule for {view.folderLabel}" onclick={() => onEdit(view.id)}>Edit</Button>
-        <Button variant="text" size="small" ariaLabel="Scan now: {view.folderLabel}" onclick={() => onScan(view.id)}>Scan now</Button>
+        <Button variant="text" size="small" ariaLabel="Scan now: {view.folderLabel}" disabled={!view.enabled}
+          title={view.enabled ? undefined : "Turn the rule on to scan"} onclick={() => onScan(view.id)}>Scan now</Button>
         <Button variant="text" size="small" ariaLabel="Remove the rule for {view.folderLabel}" onclick={() => (confirming = true)}>Remove</Button>
       </div>
     </div>

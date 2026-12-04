@@ -105,7 +105,7 @@
       case "retry": chosen().filter((r) => (r.state === "failed" || r.state === "cancelled") && r.inputs.length > 0).forEach((r) => ipc.retryRow(r.id)); return;
       case "reveal": chosen().filter((r) => r.state === "done").forEach((r) => reveal(ipc.revealRow(r.id))); return;
       case "clear-finished": return void clearFinished();
-      case "scan-now": if (focusedRule) ipc.scanRule(focusedRule); return;
+      case "scan-now": if (focusedRule) scanRule(focusedRule); return;
       case "pause-rule": {
         const r = rules.find((x) => x.id === focusedRule);
         if (r) ipc.toggleRule(r.id, !r.enabled).then((v) => (rules = v));
@@ -199,6 +199,16 @@
     const rule: Rule = { id: v.id, folder: v.folder, target: v.target, preset: v.preset, patterns: v.patterns, results: v.results,
       done: v.done, recursive: v.recursive, settle: v.settle, notifyEach: v.notifyEach, enabled: v.enabled };
     editor = { draft: { rule, command: v.command, existing: 0 }, isNew: false, askFolder };
+  }
+
+  /** Scan now, and what it found (UI-52; the Messages artboard). */
+  async function scanRule(id: string) {
+    const found = await ipc.scanRule(id);
+    const where = rules.find((r) => r.id === id)?.folderLabel;
+    if (found === null || !where) return;
+    messages.show(found > 0
+      ? { kind: "confirmation", text: `Found ${plural(found, "new file")} in ${where}` }
+      : { kind: "note", text: `Nothing new in ${where}` });
   }
 
   async function saveRule(rule: Rule, existing: boolean): Promise<Shown | null> {
@@ -396,7 +406,7 @@
         onEdit={editRule}
         onToggle={async (id, on) => (rules = await ipc.toggleRule(id, on))}
         onCopy={(id) => ipc.copyCommand(id).then((ok) => { if (ok) messages.show({ kind: "confirmation", text: "Command copied" }); })}
-        onScan={(id) => ipc.scanRule(id)}
+        onScan={scanRule}
         onRemove={async (id) => (rules = await ipc.removeRule(id))}
         onOpenPrivacy={() => ipc.openPrivacySettings()}
         onChooseFolder={(id) => editRule(id, true)}

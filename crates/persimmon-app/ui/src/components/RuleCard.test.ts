@@ -116,4 +116,11 @@ describe("RuleCard", () => {
     expect(h.onEdit).toHaveBeenCalledWith("r1");
     expect(h.onScan).toHaveBeenCalledWith("r1");
   });
+
+  it("a paused rule can't be scanned", () => {
+    render(RuleCard, { view: view({ enabled: false }, { state: "paused" }), expanded: true, ...handlers() });
+    const scan = screen.getByRole("button", { name: /Scan now/ }) as HTMLButtonElement;
+    expect(scan.disabled).toBe(true);
+    expect(scan.title).toBe("Turn the rule on to scan");
+  });
 });

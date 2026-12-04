@@ -21,6 +21,7 @@ const h = vi.hoisted(() => {
     calls: [] as unknown[][],
     settings: null as unknown,
     rules: [] as unknown[],
+    found: 0 as number | null,
   };
 });
 
@@ -35,7 +36,7 @@ vi.mock("../lib/ipc", () => {
     onPresets: listen("presets"), onUndoReport: listen("undo"), onRow: listen("row"),
     onConfirmQuit: listen("quit"), onSettings: listen("settings"), onQueueNote: listen("note"),
     watchRules: () => Promise.resolve(h.rules),
-    scanRule: (id: string) => { h.calls.push(["scanRule", id]); return Promise.resolve(0); }, notifications: () => Promise.resolve("allowed"), onWatch: listen("watch"),
+    scanRule: (id: string) => { h.calls.push(["scanRule", id]); return Promise.resolve(h.found); }, notifications: () => Promise.resolve("allowed"), onWatch: listen("watch"),
     onShowBatch: listen("show-batch"),
     setMenuState: (state: unknown) => { h.calls.push(["setMenuState", state]); return Promise.resolve(); },
     onMenu: listen("menu"),
@@ -303,5 +304,25 @@ describe("the queue grid", () => {
     await tick();
     expect(h.calls.filter((c) => c[0] === "scanRule")).toEqual([]);
     h.rules = [];
+  });
+
+  it("Scan now says what it found", async () => {
+    const { view } = await import("../test/fixtures");
+    h.rules = [view()];
+    await grid();
+    h.handlers.menu("view-watch");
+    await fireEvent.click(await screen.findByRole("button", { name: "Show details for ~/Inbox" }));
+    h.found = 3;
+    await fireEvent.click(screen.getByRole("button", { name: "Scan now: ~/Inbox" }));
+    expect(await screen.findByText("Found 3 new files in ~/Inbox")).toBeTruthy();
+    h.found = 1;
+    await fireEvent.click(screen.getByRole("button", { name: "Scan now: ~/Inbox" }));
+    expect(await screen.findByText("Found 1 new file in ~/Inbox")).toBeTruthy();
+    h.found = 0;
+    await fireEvent.click(screen.getByRole("button", { name: "Scan now: ~/Inbox" }));
+    const nothing = await screen.findByText("Nothing new in ~/Inbox");
+    expect(nothing.closest(".message")?.classList.contains("note")).toBe(true);
+    h.rules = [];
+    h.found = 0;
   });
 });

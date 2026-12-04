@@ -260,8 +260,8 @@ pub(crate) fn remove_rule(state: State<'_, AppState>, id: String, since: u64) ->
 }
 
 #[tauri::command]
-pub(crate) fn scan_rule(state: State<'_, AppState>, id: String) {
-    state.watch.scan(&id);
+pub(crate) fn scan_rule(state: State<'_, AppState>, id: String) -> Option<usize> {
+    state.watch.scan(&id)
 }
 
 #[tauri::command]
