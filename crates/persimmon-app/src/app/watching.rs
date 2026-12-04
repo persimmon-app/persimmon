@@ -264,6 +264,13 @@ pub(crate) fn scan_rule(state: State<'_, AppState>, id: String) -> Option<usize>
     state.watch.scan(&id)
 }
 
+/// Any text to the clipboard: the rule editor's command line, before the
+/// rule is saved (UI-18).
+#[tauri::command]
+pub(crate) fn copy_text(text: String) -> bool {
+    persimmon_mac::copy_text(&text)
+}
+
 #[tauri::command]
 pub(crate) fn copy_command(state: State<'_, AppState>, id: String) -> bool {
     let rule = lock(&state.rules).get(&id).cloned();

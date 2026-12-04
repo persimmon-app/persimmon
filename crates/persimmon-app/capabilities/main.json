@@ -13,6 +13,7 @@
     "allow-clear-finished",
     "allow-clear-history",
     "allow-copy-command",
+    "allow-copy-text",
     "allow-dismiss-card",
     "allow-engine-version",
     "allow-get-settings",

@@ -222,6 +222,8 @@ export interface RuleDraftView {
   rule: Rule;
   command: string;
   existing: number;
+  /** Its folders with ~ for home (UI-18). */
+  labels: { folder: string; results: string; done: string | null };
 }
 
 export type NotificationsState = "allowed" | "off" | "notAsked";

@@ -59,6 +59,7 @@ fn main() {
             "remove_rule",
             "scan_rule",
             "copy_command",
+            "copy_text",
             "set_start_at_login",
             "notifications",
             "open_notification_settings",

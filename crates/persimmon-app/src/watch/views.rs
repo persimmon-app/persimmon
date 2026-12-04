@@ -38,6 +38,15 @@ pub struct RuleDraftView {
     pub command: String,
     /// Files already in the folder that the rule would match.
     pub existing: usize,
+    /// Its folders as the editor shows them, with ~ for home (UI-18).
+    pub labels: DraftLabels,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct DraftLabels {
+    pub folder: String,
+    pub results: String,
+    pub done: Option<String>,
 }
 
 /// Every rule as the view shows it, in the order they were made.
@@ -85,6 +94,11 @@ pub fn draft_view(rule: Rule, presets: &Presets, reg: &Registry) -> RuleDraftVie
     RuleDraftView {
         existing: files_in(&s).map(|f| f.len()).unwrap_or(0),
         command: command(&rule, presets),
+        labels: DraftLabels {
+            folder: tilde(&rule.folder),
+            results: tilde(&rule.results),
+            done: rule.done.as_deref().map(tilde),
+        },
         rule,
     }
 }
@@ -231,6 +245,19 @@ mod tests {
         sorted.sort_by_key(|f| f.as_str());
         sorted.dedup();
         assert_eq!(t, sorted);
+    }
+
+    #[test]
+    fn a_draft_carries_tilde_labels() {
+        let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+        let reg = Registry::builtin();
+        let mut rule = draft(&reg, home.join("Inbox"), FormatId::Webp);
+        rule.done = Some(home.join("Inbox/done"));
+        let d = Dir::new("labels");
+        let view = draft_view(rule, &Presets::load(&d.0.join("presets")), &reg);
+        assert_eq!(view.labels.folder, "~/Inbox");
+        assert_eq!(view.labels.results, "~/Inbox/converted");
+        assert_eq!(view.labels.done.as_deref(), Some("~/Inbox/done"));
     }
 
     /// What the window shows for watch rules is in the app's words: no

@@ -13,12 +13,15 @@ const rule: Rule = {
   id: "r1", folder: "/Users/me/Inbox", target: "webp", preset: null, patterns: "*.jpg,*.png",
   results: "/Users/me/Inbox/converted", done: null, recursive: false, settle: true, notifyEach: false, enabled: true,
 };
-const draft = (existing = 0): RuleDraftView => ({ rule, command: "prsm watch ~/Inbox --to webp", existing });
+const labels = { folder: "~/Inbox", results: "~/Inbox/converted", done: null };
+const draft = (existing = 0): RuleDraftView => ({ rule, command: "prsm watch ~/Inbox --to webp", existing, labels });
 
 function props(over: Record<string, unknown> = {}) {
   return {
     draft: draft(), isNew: true, targets: ["jpeg", "png", "webp"], presets,
-    onDraft: vi.fn((r: Rule) => Promise.resolve({ rule: r, command: "prsm watch ~/Inbox --to png", existing: 0 })),
+    onDraft: vi.fn((r: Rule) => Promise.resolve({ rule: r, command: "prsm watch ~/Inbox --to png", existing: 0,
+      labels: { folder: r.folder.replace("/Users/me", "~"), results: r.results.replace("/Users/me", "~"), done: r.done?.replace("/Users/me", "~") ?? null } })),
+    onCopyCommand: vi.fn(),
     onDefaults: vi.fn((t: string) => Promise.resolve(t === "png" ? "*.jpg,*.webp" : "*.jpg,*.png")),
     onChoose: vi.fn().mockResolvedValue(null),
     onSave: vi.fn().mockResolvedValue(null),
@@ -107,7 +110,7 @@ describe("RuleEditor", () => {
   it("counts the files already here again when the folder changes", async () => {
     const p = props({
       onChoose: vi.fn().mockResolvedValue("/Users/me/Scans"),
-      onDraft: vi.fn((r: Rule) => Promise.resolve({ rule: r, command: "c", existing: r.folder === "/Users/me/Scans" ? 5 : 0 })),
+      onDraft: vi.fn((r: Rule) => Promise.resolve({ rule: r, command: "c", existing: r.folder === "/Users/me/Scans" ? 5 : 0, labels })),
     });
     render(RuleEditor, p);
     await flush();
@@ -122,6 +125,32 @@ describe("RuleEditor", () => {
     render(RuleEditor, p);
     await flush();
     expect(p.onChoose).toHaveBeenCalledWith("folder");
-    expect(screen.getByText("/Users/me/Elsewhere")).toBeTruthy();
+    expect(screen.getByText("~/Elsewhere")).toBeTruthy();
+  });
+
+  it("paths read with ~", async () => {
+    render(RuleEditor, props({ draft: { ...draft(), rule: { ...rule, done: "/Users/me/Inbox/done" }, labels: { ...labels, done: "~/Inbox/done" } } }));
+    await flush();
+    expect(screen.getByText("~/Inbox")).toBeTruthy();
+    expect(screen.getByText("~/Inbox/converted")).toBeTruthy();
+    expect(screen.getByText("~/Inbox/done")).toBeTruthy();
+    expect(document.querySelector("dialog")?.textContent).not.toContain("/Users/");
+  });
+
+  it("the command is labelled and copies", async () => {
+    vi.useFakeTimers();
+    const p = props();
+    render(RuleEditor, p);
+    await flush();
+    const label = screen.getByText("Same as");
+    const line = screen.getByText("prsm watch ~/Inbox --to png");
+    expect(label.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const copy = screen.getByRole("button", { name: "Copy" });
+    await fireEvent.click(copy);
+    expect(p.onCopyCommand).toHaveBeenCalledWith("prsm watch ~/Inbox --to png");
+    expect(copy.textContent).toBe("Copied");
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(copy.textContent).toBe("Copy");
+    vi.useRealTimers();
   });
 });

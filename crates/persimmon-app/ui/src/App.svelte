@@ -198,7 +198,8 @@
     watchTargets = await ipc.watchTargets();
     const rule: Rule = { id: v.id, folder: v.folder, target: v.target, preset: v.preset, patterns: v.patterns, results: v.results,
       done: v.done, recursive: v.recursive, settle: v.settle, notifyEach: v.notifyEach, enabled: v.enabled };
-    editor = { draft: { rule, command: v.command, existing: 0 }, isNew: false, askFolder };
+    const labels = { folder: v.folderLabel, results: v.resultsLabel, done: v.doneLabel };
+    editor = { draft: { rule, command: v.command, existing: 0, labels }, isNew: false, askFolder };
   }
 
   /** Scan now, and what it found (UI-52; the Messages artboard). */
@@ -461,7 +462,8 @@
   </div>
 </div>
 {#if editor}
-  <RuleEditor draft={editor.draft} isNew={editor.isNew} askFolder={editor.askFolder ?? false} targets={watchTargets} {presets}
+  <RuleEditor draft={editor.draft} isNew={editor.isNew}
+    onCopyCommand={(line) => ipc.copyText(line)} askFolder={editor.askFolder ?? false} targets={watchTargets} {presets}
     onDraft={(r) => ipc.ruleDraft(r)} onDefaults={(t) => ipc.watchPatterns(t)}
     onChoose={() => ipc.pickWatchFolder()} onSave={saveRule} onCancel={() => (editor = null)} />
 {/if}

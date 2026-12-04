@@ -4,11 +4,13 @@
 // page's URL names (scenarios.ts), and deliver events to the handlers pages
 // register, so every screen can be looked at in every state (UI-31).
 // Production builds leave this file out.
-import type { RowView } from "./types";
+import type { Rule, RowView } from "./types";
 import { scenario, type Scenario } from "./scenarios";
 
 type Handler = (e: { event: string; id: number; payload: unknown }) => void;
 const callbacks = new Map<number, Handler>();
+/** The app's ~ labels, as the mock's home is /Users/<name>. */
+const tilde = (p: unknown) => String(p).replace(/^\/Users\/[^/]+/, "~");
 const listeners: { event: string; handler: number }[] = [];
 
 function commandsFor(s: Scenario): Record<string, (a: Record<string, unknown>) => unknown> {
@@ -73,13 +75,16 @@ function commandsFor(s: Scenario): Record<string, (a: Record<string, unknown>) =
     watch_targets: () => ["jpeg", "mp4", "pdf", "png", "webp"],
     watch_patterns: () => "*.jpg,*.png",
     pick_watch_folder: () => "/Users/me/Inbox",
-    new_rule: (a) => ({ rule: { ...rules()[0] ?? {}, id: "new", folder: a.folder, target: a.target }, command: `prsm watch ${a.folder} --to ${a.target}`, existing: 0 }),
-    rule_draft: (a) => ({ rule: a.rule, command: "prsm watch …", existing: 0 }),
+    new_rule: (a) => ({ rule: { ...rules()[0] ?? {}, id: "new", folder: a.folder, target: a.target }, command: `prsm watch ${a.folder} --to ${a.target}`, existing: 0,
+      labels: { folder: tilde(a.folder), results: `${tilde(a.folder)}/converted`, done: null } }),
+    rule_draft: (a) => ({ rule: a.rule, command: "prsm watch …", existing: 0,
+      labels: { folder: tilde((a.rule as Rule).folder), results: tilde((a.rule as Rule).results), done: (a.rule as Rule).done ? tilde((a.rule as Rule).done) : null } }),
     save_rule: rules,
     toggle_rule: rules,
     remove_rule: (a) => rules().filter((r) => r.id !== a.id),
     scan_rule: () => 3,
     copy_command: () => true,
+    copy_text: () => true,
     notifications: () => s.notifications,
     open_notification_settings: () => true,
     open_privacy_settings: () => true,

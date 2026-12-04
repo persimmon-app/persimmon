@@ -6,7 +6,7 @@
   import { badge } from "../lib/format";
   import type { FormatId, PresetView, Rule, RuleDraftView, Shown } from "../lib/types";
 
-  let { draft, isNew, askFolder = false, targets, presets, onDraft, onDefaults, onChoose, onSave, onCancel }: {
+  let { draft, isNew, askFolder = false, targets, presets, onDraft, onDefaults, onChoose, onSave, onCancel, onCopyCommand = () => {} }: {
     draft: RuleDraftView; isNew: boolean;
     /** Opened from a stopped rule's "Choose another folder…": ask at once. */
     askFolder?: boolean;
@@ -21,6 +21,8 @@
     /** Null when saved; otherwise why not. */
     onSave: (rule: Rule, existing: boolean) => Promise<Shown | null>;
     onCancel: () => void;
+    /** The command line to the clipboard. */
+    onCopyCommand?: (line: string) => void;
   } = $props();
 
   // Edited in place; `draft` is only where it starts.
@@ -28,6 +30,16 @@
   let rule: Rule = $state({ ...draft.rule });
   // svelte-ignore state_referenced_locally
   let command = $state(draft.command);
+  // svelte-ignore state_referenced_locally
+  let labels = $state(draft.labels);
+  let copied = $state(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  function copy() {
+    onCopyCommand(command);
+    copied = true;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copied = false), 1_500);
+  }
   let touched = $state(false);
   let existing = $state(false);
   let error: Shown | null = $state(null);
@@ -45,7 +57,7 @@
 
   $effect(() => {
     const snapshot = $state.snapshot(rule);
-    onDraft(snapshot).then((d) => { command = d.command; count = d.existing; }, () => {});
+    onDraft(snapshot).then((d) => { command = d.command; count = d.existing; labels = d.labels; }, () => {});
   });
 
   async function retarget(to: FormatId) {
@@ -77,7 +89,7 @@
   <h2 id="rule-title">{isNew ? "New watch rule" : "Edit watch rule"}</h2>
   <div class="grid">
     <span class="label" id="folder-label">Folder</span>
-    <div class="path"><code aria-labelledby="folder-label">{rule.folder}</code>
+    <div class="path"><code aria-labelledby="folder-label" title={rule.folder}>{labels.folder}</code>
       <Button variant="text" size="small" ariaLabel="Choose the watched folder" onclick={() => choose("folder")}>Choose…</Button></div>
 
     <label for="patterns">Match files</label>
@@ -95,7 +107,7 @@
     </select>
 
     <span class="label" id="results-label">Put results in</span>
-    <div class="path"><code aria-labelledby="results-label">{rule.results}</code>
+    <div class="path"><code aria-labelledby="results-label" title={rule.results}>{labels.results}</code>
       <Button variant="text" size="small" ariaLabel="Choose the results folder" onclick={() => choose("results")}>Choose…</Button></div>
 
     <span class="label" id="then-label">Then the original</span>
@@ -103,7 +115,7 @@
       <label><input type="radio" name="then" checked={rule.done === null} onchange={() => (rule.done = null)} /> Leave where it is</label>
       <label><input type="radio" name="then" checked={rule.done !== null} onchange={() => (rule.done ??= `${rule.folder}/done`)} /> Move to</label>
       {#if rule.done !== null}
-        <div class="path"><code>{rule.done}</code>
+        <div class="path"><code title={rule.done}>{labels.done ?? rule.done}</code>
           <Button variant="text" size="small" ariaLabel="Choose the folder for finished originals" onclick={() => choose("done")}>Choose…</Button></div>
       {/if}
     </div>
@@ -114,7 +126,11 @@
   {#if isNew && count > 0}
     <label class="check"><input type="checkbox" bind:checked={existing} /> Also convert the {count === 1 ? "1 file" : `${count} files`} already here</label>
   {/if}
-  <code class="command">{command}</code>
+  <div class="command">
+    <span class="same">Same as</span>
+    <code class="line" title={command}>{command}</code>
+    <Button variant="text" size="small" onclick={copy}>{copied ? "Copied" : "Copy"}</Button>
+  </div>
   {#if error}
     <p class="error" role="alert">{error.reason}</p>
     {#if error.fix}<p class="fix">{error.fix}</p>{/if}
@@ -137,7 +153,9 @@
   .then { display: flex; flex-direction: column; gap: var(--space-1); }
   .then label, .check { display: flex; align-items: center; gap: var(--space-2); }
   .check { margin-bottom: var(--space-2); }
-  .command { display: block; margin: var(--space-3) 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--muted); overflow-x: auto; white-space: nowrap; }
+  .command { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); }
+  .same { font-size: var(--text-meta); color: var(--faint); white-space: nowrap; }
+  .line { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .error { margin: 0; color: var(--error-text); }
   .fix { margin: var(--space-1) 0 0; font-size: var(--text-meta); color: var(--muted); }
   input:not([type]), select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-control); padding: 3px 6px; }
