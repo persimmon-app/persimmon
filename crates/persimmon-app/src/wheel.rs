@@ -113,13 +113,15 @@ pub enum Hit {
     Hub,
     /// The segment's index: 0 is centred at 12 o'clock, then clockwise.
     Format(usize),
+    /// The ring of a wheel with no formats: reading, or nothing fits.
+    Ring,
     Outside,
 }
 
 /// Where `(x, y)`, in points from the wheel's top-left, lands on a wheel
 /// whose ring is shared by `n` formats (at most [`SEGMENTS`]): segment 0
-/// is centred at 12 o'clock, then clockwise. With no formats the ring
-/// means nothing.
+/// is centred at 12 o'clock, then clockwise. With no formats the ring is
+/// [`Hit::Ring`].
 pub fn hit(x: f64, y: f64, n: usize) -> Hit {
     let n = n.min(SEGMENTS);
     let (dx, dy) = (x - SIZE / 2.0, y - SIZE / 2.0);
@@ -127,8 +129,11 @@ pub fn hit(x: f64, y: f64, n: usize) -> Hit {
     if r <= HUB {
         return Hit::Hub;
     }
-    if r > SIZE / 2.0 || n == 0 {
+    if r > SIZE / 2.0 {
         return Hit::Outside;
+    }
+    if n == 0 {
+        return Hit::Ring;
     }
     // Clockwise from 12 o'clock (screen y grows down), in [0, 360).
     let deg = dx.atan2(-dy).to_degrees().rem_euclid(360.0);
@@ -234,6 +239,13 @@ mod tests {
     }
 
     #[test]
+    fn inside_an_empty_ring_is_the_ring() {
+        assert_eq!(hit(160.0, 20.0, 0), Hit::Ring);
+        assert_eq!(hit(160.0, 160.0, 0), Hit::Hub);
+        assert_eq!(hit(0.0, 0.0, 0), Hit::Outside);
+    }
+
+    #[test]
     fn hit_finds_hub_segments_and_outside() {
         assert_eq!(hit(160.0, 160.0, SEGMENTS), Hit::Hub);
         assert_eq!(hit(160.0, 40.0, SEGMENTS), Hit::Format(0));
@@ -259,7 +271,7 @@ mod tests {
     }
 
     /// The wheel is shared by the formats there are: five get 72° each,
-    /// one gets the whole ring, and none leaves a ring that means nothing.
+    /// one gets the whole ring, and none leaves the ring alone.
     #[test]
     fn segments_share_the_circle() {
         let at = |deg: f64, n: usize| {
@@ -272,7 +284,7 @@ mod tests {
         assert_eq!(at(170.0, 5), Hit::Format(2));
         assert_eq!(at(300.0, 5), Hit::Format(4));
         assert_eq!(at(200.0, 1), Hit::Format(0));
-        assert_eq!(at(200.0, 0), Hit::Outside);
+        assert_eq!(at(200.0, 0), Hit::Ring);
         assert_eq!(hit(160.0, 160.0, 0), Hit::Hub);
         assert_eq!(at(33.0, 9), Hit::Format(1), "never more than six");
     }

@@ -248,4 +248,9 @@ export interface WheelShow {
   queue: string;
   /** Shown by Convert with Persimmon: it waits for a click or a key. */
   click: boolean;
+  /** Ready; reading the files, with the recent formats standing in; or
+   * dimmed, when nothing fits (UI-35). */
+  state: OfferState;
 }
+
+export type OfferState = "ready" | "reading" | "dimmed";

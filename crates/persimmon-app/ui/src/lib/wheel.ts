@@ -8,17 +8,18 @@ export const HUB = 64;
 export const SEGMENTS = 6;
 const C = SIZE / 2;
 
-export type Hit = "hub" | "outside" | number;
+export type Hit = "hub" | "ring" | "outside" | number;
 
 /** Where (x, y), in points from the wheel's top-left, lands on a ring
  * shared by `n` formats (at most six): segment 0 is centred at 12
- * o'clock, then clockwise. With no formats the ring means nothing. */
+ * o'clock, then clockwise. With no formats the ring is "ring". */
 export function hit(x: number, y: number, n: number): Hit {
   const count = Math.min(n, SEGMENTS);
   const dx = x - C, dy = y - C;
   const r = Math.hypot(dx, dy);
   if (r <= HUB) return "hub";
-  if (r > C || count === 0) return "outside";
+  if (r > C) return "outside";
+  if (count === 0) return "ring";
   const step = 360 / count;
   const deg = (((Math.atan2(dx, -dy) * 180) / Math.PI) % 360 + 360) % 360;
   return Math.floor((deg + step / 2) / step) % count;

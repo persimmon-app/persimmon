@@ -132,14 +132,15 @@ const PHASE3_HISTORY = (): BatchView[] => {
 };
 
 const WHEELS: Record<string, WheelShow> = {
-  mov: { formats: ["mp4", "gif", "mp3", "webm", "m4a", "wav"], labels: ["MPEG-4 · H.264", "GIF · animated", "MP3 · audio", "WebM · VP9", "MPEG-4 audio · AAC", "WAV · PCM"], hub: { top: "MOV", bottom: "1 FILE" }, queue: "CONVERT", click: false },
-  images: { formats: ["jpeg", "webp", "png", "heic", "avif", "tiff"], labels: ["JPEG", "WebP", "PNG", "HEIC", "AVIF", "TIFF"], hub: { top: "IMAGES", bottom: "3 FILES" }, queue: "CONVERT", click: false },
-  mixed: { formats: [], labels: [], hub: { top: "MIXED", bottom: "2 FILES" }, queue: "CONVERT", click: false },
-  none: { formats: [], labels: [], hub: { top: "PDF", bottom: "1 FILE" }, queue: "CONVERT", click: false },
-  reading: { formats: [], labels: [], hub: { top: "", bottom: "2 FILES" }, queue: "CONVERT", click: false },
-  promised: { formats: ["jpeg", "png", "webp", "heic", "tiff", "avif"], labels: ["JPEG", "PNG", "WebP", "HEIC", "TIFF", "AVIF"], hub: { top: "", bottom: "3 FILES" }, queue: "CONVERT", click: false },
-  drop: { formats: ["webp", "mp4", "gif"], labels: ["WebP", "MPEG-4 · H.264", "GIF · animated"], hub: { top: "⇧ DROP", bottom: "" }, queue: "CONVERT", click: false },
-  mail: { formats: ["jpeg", "png", "webp", "heic", "tiff", "avif"], labels: ["JPEG", "PNG", "WebP", "HEIC", "TIFF", "AVIF"], hub: { top: "", bottom: "1 FILE" }, queue: "CONVERT", click: false },
+  mov: { formats: ["mp4", "gif", "mp3", "webm", "m4a", "wav"], labels: ["MPEG-4 · H.264", "GIF · animated", "MP3 · audio", "WebM · VP9", "MPEG-4 audio · AAC", "WAV · PCM"], hub: { top: "MOV", bottom: "1 FILE" }, queue: "CONVERT", click: false, state: "ready" },
+  images: { formats: ["jpeg", "webp", "png", "heic", "avif", "tiff"], labels: ["JPEG", "WebP", "PNG", "HEIC", "AVIF", "TIFF"], hub: { top: "IMAGES", bottom: "3 FILES" }, queue: "CONVERT", click: false, state: "ready" },
+  mixed: { formats: [], labels: [], hub: { top: "NOTHING FITS", bottom: "2 FILES" }, queue: "CONVERT", click: false, state: "dimmed" },
+  "nothing-fits": { formats: [], labels: [], hub: { top: "NOTHING FITS", bottom: "2 FILES" }, queue: "CONVERT", click: false, state: "dimmed" },
+  none: { formats: [], labels: [], hub: { top: "PDF", bottom: "1 FILE" }, queue: "CONVERT", click: false, state: "ready" },
+  reading: { formats: ["webp", "mp4", "gif"], labels: ["WebP", "MPEG-4 · H.264", "GIF · animated"], hub: { top: "READING", bottom: "2 FILES" }, queue: "CONVERT", click: false, state: "reading" },
+  promised: { formats: ["jpeg", "png", "webp", "heic", "tiff", "avif"], labels: ["JPEG", "PNG", "WebP", "HEIC", "TIFF", "AVIF"], hub: { top: "", bottom: "3 FILES" }, queue: "CONVERT", click: false, state: "ready" },
+  drop: { formats: ["webp", "mp4", "gif"], labels: ["WebP", "MPEG-4 · H.264", "GIF · animated"], hub: { top: "⇧ DROP", bottom: "" }, queue: "CONVERT", click: false, state: "ready" },
+  mail: { formats: ["jpeg", "png", "webp", "heic", "tiff", "avif"], labels: ["JPEG", "PNG", "WebP", "HEIC", "TIFF", "AVIF"], hub: { top: "", bottom: "1 FILE" }, queue: "CONVERT", click: false, state: "ready" },
 };
 
 const NAMES: ScenarioName[] = ["default", "long-queue", "archives", "receiving", "receiving-states", "receiving-only", "first-run", "upgrade-tip", "many-errors", "watch", "history-phase3", "finder-on", "finder-off", "engines-none", "engines-hw", "ffmpeg-missing"];

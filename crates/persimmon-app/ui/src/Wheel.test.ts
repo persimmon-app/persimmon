@@ -16,7 +16,7 @@ const segment = (i: number) => {
 };
 
 type Hover = number | "hub" | null;
-function setup(over: Partial<{ formats: FormatId[]; labels: string[]; hub: { top: string; bottom: string }; click: boolean; listenHover: (h: (i: Hover) => void) => Promise<() => void> }> = {}) {
+function setup(over: Partial<{ formats: FormatId[]; labels: string[]; hub: { top: string; bottom: string }; click: boolean; state: "ready" | "reading" | "dimmed"; listenHover: (h: (i: Hover) => void) => Promise<() => void> }> = {}) {
   let handler: Handler = () => {};
   const onPick = vi.fn();
   const onDrop = vi.fn();
@@ -174,5 +174,24 @@ describe("the wheel", () => {
     const { container } = setup({ formats: [], labels: [] });
     expect(container.querySelectorAll("path.segment").length).toBe(0);
     expect(screen.getByText("1 FILE")).toBeTruthy();
+  });
+
+  it("reading draws the recent formats dashed", () => {
+    const { container } = setup({ formats: ["gif", "mp4"], labels: ["GIF · animated", "MPEG-4 · H.264"], hub: { top: "READING", bottom: "2 FILES" }, state: "reading" });
+    const segments = [...container.querySelectorAll("path.segment")];
+    expect(segments).toHaveLength(2);
+    expect(segments.every((s) => s.classList.contains("reading"))).toBe(true);
+  });
+
+  it("nothing fits dims the ring", async () => {
+    const { container, onPick } = setup({ formats: [], labels: [], hub: { top: "NOTHING FITS", bottom: "2 FILES" }, state: "dimmed" });
+    const ring = container.querySelectorAll("path.ring");
+    expect(ring).toHaveLength(1);
+    expect(ring[0].classList.contains("dimmed")).toBe(true);
+    await fireEvent.mouseMove(window, segment(0));
+    expect(container.querySelector(".hovered")).toBeNull();
+    // A click on the ring adds to the queue, as a drop there does.
+    await fireEvent.click(window, segment(0));
+    expect(onPick).toHaveBeenLastCalledWith(null);
   });
 });

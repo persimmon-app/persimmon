@@ -20,13 +20,25 @@ use crate::queue::{QueueMode, Recipe};
 use crate::settings::Settings;
 use crate::wheel::{self as geometry, Hit, HubText, count};
 
+/// Whether the wheel's formats are the files' own (UI-35).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OfferState {
+    Ready,
+    /// The files are being read: the recent formats stand in.
+    Reading,
+    /// Nothing fits every file: the ring is dimmed, and a drop queues.
+    Dimmed,
+}
+
 /// What the wheel offers for a drag: its files, the formats they can all
-/// become, and the hub's text.
+/// become, the hub's text, and whether those formats are the files' own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Offer {
     pub files: Vec<PathBuf>,
     pub formats: Vec<FormatId>,
     pub hub: HubText,
+    pub state: OfferState,
 }
 
 /// What a drop or a click on the wheel means.
@@ -58,21 +70,29 @@ pub fn offer(reg: &Registry, paths: &[PathBuf], recent: &[FormatId]) -> Offer {
             found.push(detect(p));
         }
     }
-    let (formats, hub) = match found.iter().copied().collect::<Option<Vec<_>>>() {
-        Some(ids) if !ids.is_empty() => (
-            geometry::formats(reg, &ids, recent),
-            geometry::hub(reg, &ids),
-        ),
-        // Nothing read: the count alone. Some read and some not: MIXED.
-        _ if found.iter().all(Option::is_none) => {
-            (Vec::new(), HubText::new("", &count(found.len())))
-        }
-        _ => (Vec::new(), HubText::new("MIXED", &count(found.len()))),
-    };
-    Offer {
-        files: paths.to_vec(),
-        formats,
-        hub,
+    let read = found
+        .iter()
+        .copied()
+        .collect::<Option<Vec<_>>>()
+        .filter(|ids| !ids.is_empty());
+    let formats = read
+        .as_ref()
+        .map(|ids| geometry::formats(reg, ids, recent))
+        .unwrap_or_default();
+    match read {
+        Some(ids) if !formats.is_empty() => Offer {
+            files: paths.to_vec(),
+            formats,
+            hub: geometry::hub(reg, &ids),
+            state: OfferState::Ready,
+        },
+        // Nothing in common, nothing read, or some read and some not.
+        _ => Offer {
+            files: paths.to_vec(),
+            formats: Vec::new(),
+            hub: HubText::new("NOTHING FITS", &count(found.len())),
+            state: OfferState::Dimmed,
+        },
     }
 }
 
@@ -83,28 +103,36 @@ pub fn promised(reg: &Registry, n: usize, recent: &[FormatId]) -> Offer {
         files: Vec::new(),
         formats: geometry::formats(reg, &[FormatId::Heic], recent),
         hub: HubText::new("", &count(n)),
+        state: OfferState::Ready,
     }
 }
 
-/// What shows while the files are still being read: their count, no
-/// formats. Opens nothing, so it can run inside the event monitor.
-pub fn placeholder(paths: &[PathBuf]) -> Offer {
+/// What shows while the files are still being read (UI-35): the recent
+/// formats, at most six, and READING over their count. Opens nothing, so it
+/// can run inside the event monitor.
+pub fn placeholder(paths: &[PathBuf], recent: &[FormatId]) -> Offer {
     Offer {
         files: paths.to_vec(),
-        formats: Vec::new(),
-        hub: HubText::new("", &count(paths.len())),
+        formats: recent.iter().copied().take(geometry::SEGMENTS).collect(),
+        hub: HubText::new("READING", &count(paths.len())),
+        state: OfferState::Reading,
     }
 }
 
-/// What landing at `hit` means for `offer`.
+/// What landing at `hit` means for `offer` (UI-35): the hub queues; a
+/// segment converts, unless nothing fits; the ring of a wheel that's
+/// reading or dimmed queues. Outside cancels.
 pub fn decide(offer: &Offer, hit: Hit) -> Choice {
+    let ready = offer.state == OfferState::Ready;
     match hit {
         Hit::Hub => Choice::Queue,
+        _ if offer.state == OfferState::Dimmed && hit != Hit::Outside => Choice::Queue,
         Hit::Format(i) => offer
             .formats
             .get(i)
             .map_or(Choice::Cancel, |&t| Choice::Convert(t)),
-        Hit::Outside => Choice::Cancel,
+        Hit::Ring if !ready => Choice::Queue,
+        Hit::Ring | Hit::Outside => Choice::Cancel,
     }
 }
 
@@ -195,6 +223,7 @@ struct WheelShow<'a> {
     hub: &'a HubText,
     queue: String,
     click: bool,
+    state: OfferState,
 }
 
 fn recent(app: &AppHandle) -> Vec<FormatId> {
@@ -226,7 +255,11 @@ fn show(app: &AppHandle, at: (f64, f64), offer: Offer, click: bool) -> bool {
     let files = offer.files.clone();
     put(
         app,
-        if pending { placeholder(&files) } else { offer },
+        if pending {
+            placeholder(&files, &recent(app))
+        } else {
+            offer
+        },
         click,
     );
     if pending {
@@ -261,6 +294,7 @@ fn put(app: &AppHandle, offer: Offer, click: bool) {
         hub: &offer.hub,
         queue,
         click,
+        state: offer.state,
     };
     let _ = app.emit_to("wheel", "wheel-show", &shown);
     if let Some(state) = app.try_state::<AppState>() {
@@ -288,7 +322,7 @@ fn on_gesture(app: &AppHandle, gesture: Gesture) {
             let recent = recent(app);
             let offer = if !files.is_empty() {
                 // Read off the main thread once it shows (see `show`).
-                placeholder(&files)
+                placeholder(&files, &recent)
             } else if promises > 0 {
                 promised(&reg, promises, &recent)
             } else {
@@ -297,6 +331,7 @@ fn on_gesture(app: &AppHandle, gesture: Gesture) {
                     files: Vec::new(),
                     formats: recent.iter().copied().take(geometry::SEGMENTS).collect(),
                     hub: HubText::new("⇧ DROP", ""),
+                    state: OfferState::Ready,
                 }
             };
             show(app, at, offer, false);
@@ -525,7 +560,7 @@ pub(super) fn show_for(app: &AppHandle, paths: &[PathBuf]) -> bool {
     show(
         app,
         persimmon_mac::gesture::pointer(),
-        placeholder(paths),
+        placeholder(paths, &recent(app)),
         true,
     )
 }
@@ -625,7 +660,8 @@ mod tests {
         d.put("shots/a.png", &persimmon_corpus::PNG_1X1);
         d.put("shots/sub/clip.mov", MOV);
         let offer = offer(&Registry::builtin(), &[d.0.join("shots")], &[]);
-        assert_eq!(offer.hub, hub_text("MIXED", "2 FILES"));
+        assert_eq!(offer.hub, hub_text("NOTHING FITS", "2 FILES"));
+        assert_eq!(offer.state, OfferState::Dimmed);
         assert!(offer.formats.is_empty(), "{:?}", offer.formats);
     }
 
@@ -636,17 +672,17 @@ mod tests {
         let b = d.put("b.xyz", b"what is this");
         let offer = offer(&Registry::builtin(), &[a, b], &[]);
         assert!(offer.formats.is_empty());
-        assert_eq!(offer.hub, hub_text("MIXED", "2 FILES"));
+        assert_eq!(offer.hub, hub_text("NOTHING FITS", "2 FILES"));
+        assert_eq!(offer.state, OfferState::Dimmed);
     }
 
     #[test]
     fn files_with_no_readable_kind_show_their_count() {
         let d = Dir::new("no-kind");
         let a = d.put("a.xyz", b"what is this");
-        assert_eq!(
-            offer(&Registry::builtin(), &[a], &[]).hub,
-            hub_text("", "1 FILE")
-        );
+        let o = offer(&Registry::builtin(), &[a], &[]);
+        assert_eq!(o.hub, hub_text("NOTHING FITS", "1 FILE"));
+        assert_eq!(o.state, OfferState::Dimmed);
         assert_eq!(
             promised(&Registry::builtin(), 1, &[]).hub,
             hub_text("", "1 FILE")
@@ -663,18 +699,49 @@ mod tests {
     }
 
     /// What shows at once, inside the event monitor: no file is opened
-    /// (a missing one, here, would read as MIXED).
+    /// (a missing one, here, would dim the ring).
     #[test]
     fn a_placeholder_reads_no_file() {
         let gone = PathBuf::from("/nonexistent/a.mov");
-        let p = placeholder(std::slice::from_ref(&gone));
-        assert_eq!(p.hub, hub_text("", "1 FILE"));
+        let p = placeholder(std::slice::from_ref(&gone), &[]);
+        assert_eq!(p.hub, hub_text("READING", "1 FILE"));
         assert!(p.formats.is_empty());
+        assert_eq!(p.state, OfferState::Reading);
         assert_eq!(p.files, [gone]);
-        assert_eq!(
-            placeholder(&[PathBuf::new(), PathBuf::new()]).hub,
-            hub_text("", "2 FILES")
-        );
+    }
+
+    #[test]
+    fn while_reading_the_wheel_offers_the_recent_formats() {
+        let p = placeholder(&[PathBuf::new(), PathBuf::new()], &[Gif, Mp4]);
+        assert_eq!(p.formats, [Gif, Mp4]);
+        assert_eq!(p.state, OfferState::Reading);
+        assert_eq!(p.hub, hub_text("READING", "2 FILES"));
+        let many = [Gif, Mp4, Webp, Jpeg, Png, Mp3, Wav, Pdf];
+        assert_eq!(placeholder(&[PathBuf::new()], &many).formats.len(), 6);
+    }
+
+    #[test]
+    fn a_drop_while_reading_converts_to_its_segment() {
+        let reading = placeholder(&[PathBuf::new()], &[Gif, Mp4]);
+        assert_eq!(decide(&reading, Hit::Format(1)), Choice::Convert(Mp4));
+        assert_eq!(decide(&reading, Hit::Ring), Choice::Queue);
+        assert_eq!(decide(&reading, Hit::Hub), Choice::Queue);
+        assert_eq!(decide(&reading, Hit::Outside), Choice::Cancel);
+    }
+
+    #[test]
+    fn nothing_fits_dims_the_ring_and_queues_a_drop() {
+        let d = Dir::new("nothing-fits");
+        let a = d.put("a.png", &persimmon_corpus::PNG_1X1);
+        let b = d.put("clip.mov", MOV);
+        let o = offer(&Registry::builtin(), &[a, b], &[]);
+        assert_eq!(o.state, OfferState::Dimmed);
+        assert!(o.formats.is_empty());
+        assert_eq!(o.hub, hub_text("NOTHING FITS", "2 FILES"));
+        for hit in [Hit::Hub, Hit::Ring, Hit::Format(0)] {
+            assert_eq!(decide(&o, hit), Choice::Queue, "{hit:?}");
+        }
+        assert_eq!(decide(&o, Hit::Outside), Choice::Cancel);
     }
 
     /// A real click on a drag's wheel means the drag is over (Esc ended
@@ -687,6 +754,7 @@ mod tests {
             files: vec![PathBuf::from("/x/a.mov")],
             formats: vec![Mp4],
             hub: hub_text("MOV", "1 FILE"),
+            state: OfferState::Ready,
         };
         assert_eq!(
             on_pick(Some((o.clone(), true)), Some(0)),
@@ -718,10 +786,12 @@ mod tests {
             files: vec![PathBuf::from("/x/a.mov")],
             formats: vec![Mp4, Gif],
             hub: hub_text("MOV", "1 FILE"),
+            state: OfferState::Ready,
         };
         assert_eq!(decide(&offer, Hit::Format(1)), Choice::Convert(Gif));
         assert_eq!(decide(&offer, Hit::Format(2)), Choice::Cancel);
         assert_eq!(decide(&offer, Hit::Hub), Choice::Queue);
+        assert_eq!(decide(&offer, Hit::Ring), Choice::Cancel);
         assert_eq!(decide(&offer, Hit::Outside), Choice::Cancel);
     }
 

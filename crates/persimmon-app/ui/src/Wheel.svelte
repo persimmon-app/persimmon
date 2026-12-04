@@ -3,11 +3,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { HUB, SIZE, badgeAt, hit, sector } from "./lib/wheel";
-  import type { FormatId, HubText } from "./lib/types";
+  import type { FormatId, HubText, OfferState } from "./lib/types";
 
   type DragEvent = { payload: { type: string; paths?: string[]; position?: { x: number; y: number } } };
   type Hover = number | "hub" | null;
-  let { formats, labels, hub, queue, click: clickMode = false, listenDrag, listenHover = () => Promise.resolve(() => {}), onPick, onDrop }: {
+  let { formats, labels, hub, queue, click: clickMode = false, state: offer = "ready", listenDrag, listenHover = () => Promise.resolve(() => {}), onPick, onDrop }: {
     formats: FormatId[];
     labels: string[];
     hub: HubText;
@@ -15,6 +15,8 @@
     queue: string;
     /** Shown by Convert with Persimmon: it waits for a click or a key. */
     click?: boolean;
+    /** Ready, reading (the recent formats, dashed), or dimmed (UI-35). */
+    state?: OfferState;
     /** What's under a drag's pointer, as the app follows it. */
     listenHover?: (h: (hover: Hover) => void) => Promise<() => void>;
     listenDrag: (h: (e: DragEvent) => void) => Promise<() => void>;
@@ -25,14 +27,16 @@
   } = $props();
 
   let hovered: Hover = $state(null);
-  const lit = (h: Hover): Hover => (h === "hub" ? "hub" : typeof h === "number" && h < formats.length ? h : null);
+  const lit = (h: Hover): Hover =>
+    h === "hub" ? "hub" : typeof h === "number" && h < formats.length && offer !== "dimmed" ? h : null;
   function point(x: number, y: number) {
     const h = hit(x, y, formats.length);
-    hovered = lit(h === "outside" ? null : h);
+    hovered = lit(h === "outside" || h === "ring" ? null : h);
   }
   function click(e: MouseEvent) {
     const h = hit(e.clientX, e.clientY, formats.length);
-    onPick(h === "hub" ? null : h === "outside" ? -1 : h);
+    // The ring of a wheel with no formats adds to the queue, as the hub does.
+    onPick(h === "hub" || h === "ring" ? null : h === "outside" ? -1 : h);
   }
 
   /** The hub's two lines: a hovered segment's badge over its label, a
@@ -70,8 +74,12 @@
 
 <div class="wheel">
   <svg width={SIZE} height={SIZE} viewBox="0 0 {SIZE} {SIZE}" role="img" aria-label={`${hub.top} ${hub.bottom}`.trim()}>
+    {#if !formats.length && offer !== "ready"}
+      <path class="ring" class:dimmed={offer === "dimmed"} d={sector(0, 1)} fill-rule="evenodd" />
+    {/if}
     {#each formats as f, i (f)}
-      <path class="segment" class:hovered={hovered === i} d={sector(i, formats.length)} fill-rule="evenodd" />
+      <path class="segment" class:hovered={hovered === i} class:reading={offer === "reading"} class:dimmed={offer === "dimmed"}
+        d={sector(i, formats.length)} fill-rule="evenodd" />
       <text class="badge" x={badgeAt(i, formats.length).x} y={badgeAt(i, formats.length).y}>{f.toUpperCase()}</text>
     {/each}
     <circle class="hub" class:hovered={hovered === "hub"} cx={C} cy={C} r={HUB} />
@@ -95,6 +103,12 @@
   }
   .segment { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
   .segment.hovered { fill: var(--accent-tint); stroke: var(--accent); }
+  /* A real format arriving after the reading placeholder fades in. */
+  .segment:not(.reading) { animation: appear var(--duration-change) var(--ease-standard); }
+  @keyframes appear { from { opacity: 0; } }
+  .segment.reading { stroke-dasharray: 4 3; }
+  .ring { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+  .ring.dimmed, .segment.dimmed { opacity: 0.45; }
   .hub { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
   .hub.hovered { stroke: var(--accent); }
   text { text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
@@ -115,7 +129,7 @@
   /* Light mode: the ring's edge in the controls' stronger border, since the
      panel draws no shadow of its own. */
   @media (prefers-color-scheme: light) {
-    .segment, .hub, kbd { stroke: var(--control-border); border-color: var(--control-border); }
+    .segment, .ring, .hub, kbd { stroke: var(--control-border); border-color: var(--control-border); }
     .segment.hovered, .hub.hovered { stroke: var(--accent); }
   }
 </style>
