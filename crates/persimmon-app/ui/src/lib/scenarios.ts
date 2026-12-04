@@ -143,6 +143,12 @@ const WHEELS: Record<string, WheelShow> = {
   mail: { formats: ["jpeg", "png", "webp", "heic", "tiff", "avif"], labels: ["JPEG", "PNG", "WebP", "HEIC", "TIFF", "AVIF"], hub: { top: "", bottom: "1 FILE" }, queue: "CONVERT", click: false, state: "ready" },
 };
 
+/** The wheel page's offer: `?offer=…`, waiting for a click with `&click=1`. */
+function wheelFor(q: URLSearchParams): WheelShow | null {
+  const w = WHEELS[q.get("offer") ?? ""];
+  return w ? { ...w, click: q.get("click") === "1" } : null;
+}
+
 const NAMES: ScenarioName[] = ["default", "long-queue", "archives", "receiving", "receiving-states", "receiving-only", "first-run", "upgrade-tip", "many-errors", "watch", "history-phase3", "finder-on", "finder-off", "engines-none", "engines-hw", "ffmpeg-missing"];
 
 /** The scenario a page's `location.search` names; anything unknown is the default. */
@@ -154,7 +160,7 @@ export function scenario(search: string): Scenario {
   nextId = 1;
   const s: Scenario = {
     name, rows: DEFAULT_ROWS(), settings: { ...SETTINGS }, rules: [], notifications: "allowed",
-    history: DEFAULT_HISTORY(), engines: { ...ENGINES }, presets, wheel: WHEELS[q.get("offer") ?? ""] ?? null,
+    history: DEFAULT_HISTORY(), engines: { ...ENGINES }, presets, wheel: wheelFor(q),
   };
   switch (name) {
     case "receiving": s.rows = RECEIVING_ROWS(); break;

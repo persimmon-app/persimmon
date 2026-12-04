@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The format wheel (spec D4): six formats round a hub, at the pointer. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { HUB, SIZE, badgeAt, hit, sector } from "./lib/wheel";
   import type { FormatId, HubText, OfferState, WheelConfirm } from "./lib/types";
 
@@ -36,6 +36,36 @@
     void hub;
     confirmed = null;
   });
+  // Click mode (UI-36): the formats are radios with a roving focus, the
+  // hub a button; drag mode takes no keys but Esc.
+  let focus = $state(0);
+  let radios: SVGGElement[] = $state([]);
+  let hubEl: SVGCircleElement | undefined = $state();
+  // A new showing that waits for a click puts the focus on its first format.
+  $effect(() => {
+    void formats;
+    void hub;
+    if (!clickMode) return;
+    focus = 0;
+    tick().then(() => (formats.length ? radios[0] : hubEl)?.focus());
+  });
+  function key(e: KeyboardEvent) {
+    if (e.key === "Escape") { onPick(-1); return; }
+    if (!clickMode) return;
+    const n = formats.length;
+    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (by && n) {
+      e.preventDefault();
+      focus = (focus + by + n) % n;
+      radios[focus]?.focus();
+    } else if (/^[1-6]$/.test(e.key)) {
+      const i = Number(e.key) - 1;
+      if (i < n) { e.preventDefault(); onPick(i); }
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onPick(document.activeElement === hubEl || !n ? null : focus);
+    }
+  }
   const lit = (h: Hover): Hover =>
     h === "hub" ? "hub" : typeof h === "number" && h < formats.length && offer !== "dimmed" ? h : null;
   function point(x: number, y: number) {
@@ -81,21 +111,33 @@
 <!-- Losing the keyboard (a click in another app) cancels a wheel that
      waits for a click; a drag's wheel never has the keyboard. -->
 <svelte:window onmousemove={(e) => point(e.clientX, e.clientY)} onclick={click}
-  onkeydown={(e) => { if (e.key === "Escape") onPick(-1); }} onblur={() => onPick(-1)} />
+  onkeydown={key} onblur={() => onPick(-1)} />
 
 <div class="wheel">
-  <svg width={SIZE} height={SIZE} viewBox="0 0 {SIZE} {SIZE}" role="img" aria-label={`${hub.top} ${hub.bottom}`.trim()}>
+  <svg width={SIZE} height={SIZE} viewBox="0 0 {SIZE} {SIZE}" role={clickMode ? "radiogroup" : "img"}
+    aria-label={clickMode ? undefined : `${hub.top} ${hub.bottom}`.trim()} aria-labelledby={clickMode ? "hub-top hub-bottom" : undefined}>
     {#if !formats.length && offer !== "ready"}
       <path class="ring" class:dimmed={offer === "dimmed"} d={sector(0, 1)} fill-rule="evenodd" />
     {/if}
     {#each formats as f, i (f)}
-      <path class="segment" class:hovered={hovered === i} class:picked={confirmed?.index === i} class:reading={offer === "reading"} class:dimmed={offer === "dimmed"}
-        d={sector(i, formats.length)} fill-rule="evenodd" />
-      <text class="badge" class:picked={confirmed?.index === i} x={badgeAt(i, formats.length).x} y={badgeAt(i, formats.length).y}>{f.toUpperCase()}</text>
+      <!-- The role is radio whenever there's a tabindex (click mode). -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <g bind:this={radios[i]} role={clickMode ? "radio" : undefined} aria-label={clickMode ? `${f.toUpperCase()}, ${labels[i] ?? ""}` : undefined}
+        aria-checked={clickMode ? focus === i : undefined} tabindex={clickMode ? (focus === i ? 0 : -1) : undefined}
+        onfocus={() => (focus = i)}>
+        <path class="segment" class:hovered={hovered === i} class:picked={confirmed?.index === i} class:reading={offer === "reading"} class:dimmed={offer === "dimmed"}
+          d={sector(i, formats.length)} fill-rule="evenodd" />
+        <text class="badge" class:picked={confirmed?.index === i} x={badgeAt(i, formats.length).x} y={badgeAt(i, formats.length).y}>{f.toUpperCase()}</text>
+      </g>
     {/each}
-    <circle class="hub" class:hovered={hovered === "hub"} class:confirmed={confirmed !== null} cx={C} cy={C} r={HUB} />
-    {#if lines.top}<text class="hub-top" x={C} y={topY}>{lines.top}</text>{/if}
-    {#if lines.bottom}<text class="hub-bottom" class:label={typeof hovered === "number"} x={C} y={bottomY}>{lines.bottom}</text>{/if}
+    <!-- The role is button whenever there's a tabindex (click mode). -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <circle bind:this={hubEl} class="hub" class:hovered={hovered === "hub"} class:confirmed={confirmed !== null} cx={C} cy={C} r={HUB}
+      role={clickMode ? "button" : undefined} aria-label={clickMode ? "Add to queue" : undefined} tabindex={clickMode ? 0 : undefined} />
+    <!-- Drawn last, so no neighbour or the hub covers its edges. -->
+    {#if clickMode && formats.length}<path class="focus-ring" d={sector(focus, formats.length)} fill-rule="evenodd" />{/if}
+    {#if lines.top}<text id="hub-top" class="hub-top" x={C} y={topY}>{lines.top}</text>{/if}
+    {#if lines.bottom}<text id="hub-bottom" class="hub-bottom" class:label={typeof hovered === "number"} x={C} y={bottomY}>{lines.bottom}</text>{/if}
   </svg>
   <p class="hint">
     {#if clickMode}
@@ -118,6 +160,11 @@
   .segment:not(.reading) { animation: appear var(--duration-change) var(--ease-standard); }
   @keyframes appear { from { opacity: 0; } }
   .segment.reading { stroke-dasharray: 4 3; }
+  /* The focused format's second stroke, in click mode (UI-36). */
+  g:focus { outline: none; }
+  .focus-ring { display: none; fill: none; stroke: var(--focus-ring); stroke-width: 2; pointer-events: none; }
+  svg:has(g:focus) > .focus-ring { display: inline; }
+  .hub:focus { outline: none; stroke: var(--focus-ring); stroke-width: 2; }
   .ring { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
   .ring.dimmed, .segment.dimmed { opacity: 0.45; }
   .hub { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }

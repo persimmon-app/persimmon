@@ -224,4 +224,71 @@ describe("the wheel", () => {
     expect(container.querySelector(".confirmed")).toBeNull();
     expect(hubLines(container)).toEqual(["JPEG", "1 FILE"]);
   });
+
+  describe("in click mode", () => {
+    const two = { formats: ["mp4", "gif"] as FormatId[], labels: ["MPEG-4 · H.264", "GIF · animated"] };
+    const key = (k: string) => fireEvent.keyDown(document.activeElement ?? window, { key: k });
+
+    it("the formats are a radio group named by the hub", () => {
+      setup({ click: true });
+      expect(screen.getByRole("radiogroup", { name: /MOV/ })).toBeTruthy();
+      expect(screen.getByRole("radio", { name: "MP4, MPEG-4 · H.264" })).toBeTruthy();
+      expect(screen.getAllByRole("radio")).toHaveLength(6);
+      expect(screen.getByRole("button", { name: "Add to queue" })).toBeTruthy();
+    });
+
+    it("the first format has focus when it shows", async () => {
+      setup({ click: true });
+      await tick();
+      await tick();
+      expect(document.activeElement).toBe(screen.getByRole("radio", { name: "MP4, MPEG-4 · H.264" }));
+      expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+    });
+
+    it("arrows move and Return picks", async () => {
+      const { onPick } = setup({ click: true, ...two });
+      await tick();
+      await tick();
+      await key("ArrowRight");
+      expect(document.activeElement).toBe(screen.getByRole("radio", { name: "GIF, GIF · animated" }));
+      await key("Enter");
+      expect(onPick).toHaveBeenLastCalledWith(1);
+      await key("ArrowRight");
+      await key("ArrowLeft");
+      expect(document.activeElement).toBe(screen.getByRole("radio", { name: "GIF, GIF · animated" }));
+    });
+
+    it("a number picks its segment", async () => {
+      const { onPick } = setup({ click: true, ...two });
+      await tick();
+      await key("2");
+      expect(onPick).toHaveBeenLastCalledWith(1);
+      onPick.mockClear();
+      await key("6");
+      expect(onPick).not.toHaveBeenCalled();
+    });
+
+    it("Tab reaches Add to queue", async () => {
+      const { onPick } = setup({ click: true, ...two });
+      await tick();
+      const add = screen.getByRole("button", { name: "Add to queue" });
+      expect(add.getAttribute("tabindex")).toBe("0");
+      add.focus();
+      await key(" ");
+      expect(onPick).toHaveBeenLastCalledWith(null);
+    });
+
+    it("a drag's wheel takes no keys", async () => {
+      const { onPick, container } = setup({ click: false, ...two });
+      await tick();
+      expect(container.querySelector("[role=radio]")).toBeNull();
+      expect(screen.getByRole("img", { name: /MOV/ })).toBeTruthy();
+      await key("ArrowRight");
+      await key("Enter");
+      await key("1");
+      expect(onPick).not.toHaveBeenCalled();
+      await key("Escape");
+      expect(onPick).toHaveBeenLastCalledWith(-1);
+    });
+  });
 });
