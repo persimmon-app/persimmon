@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Persimmon contributors
 
 //! Notifications for unattended work (spec D9): a burst's
-//! summary with Show files and Undo, or one file's note with Show file.
+//! summary with Show files and Undo, one file's note with Show file, a
+//! failure with Show in History, or a file waiting with Open Persimmon.
 //! The setting is read before each one, never trusted from the first ask.
 
 use std::ptr::NonNull;
@@ -41,14 +42,36 @@ pub enum Kind {
     Batch,
     /// One file: Show file.
     File,
+    /// A failure: Show in History.
+    Failed,
+    /// A file waiting for the person: Open Persimmon.
+    Open,
 }
 
 /// What the person chose on a notification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    /// Show files (or a click on the notification itself).
+    /// Show files (or a click on a batch's or a file's notification).
     Show,
     Undo,
+    /// Show in History (or a click on a failure's notification).
+    History,
+    /// Open Persimmon (or a click on a waiting file's notification).
+    Open,
+}
+
+/// The action for a button's identifier on a notification of
+/// `category`: a click on the notification itself follows the category.
+pub fn action_for(category: &str, action: &str) -> Action {
+    match (action, category) {
+        ("undo", _) => Action::Undo,
+        ("history", _) => Action::History,
+        ("open", _) => Action::Open,
+        ("show", _) => Action::Show,
+        (_, "failed") => Action::History,
+        (_, "open") => Action::Open,
+        _ => Action::Show,
+    }
 }
 
 /// Whether this process can have notifications: an app with a bundle
@@ -96,7 +119,7 @@ pub fn ask() {
     }
 }
 
-/// The two categories, with their buttons; set once.
+/// The four categories, with their buttons; set once.
 fn categories(center: &UNUserNotificationCenter) {
     static SET: AtomicBool = AtomicBool::new(false);
     if SET.swap(true, Ordering::SeqCst) {
@@ -128,22 +151,36 @@ fn categories(center: &UNUserNotificationCenter) {
         ns_string!("file"),
         &[action(ns_string!("show"), ns_string!("Show file"))],
     );
-    center.setNotificationCategories(&NSSet::from_retained_slice(&[batch, file]));
+    let failed = category(
+        ns_string!("failed"),
+        &[action(ns_string!("history"), ns_string!("Show in History"))],
+    );
+    let open = category(
+        ns_string!("open"),
+        &[action(ns_string!("open"), ns_string!("Open Persimmon"))],
+    );
+    center.setNotificationCategories(&NSSet::from_retained_slice(&[batch, file, failed, open]));
 }
 
-/// Show a notification titled "Persimmon"; false where notifications
-/// can't work. Read [`permission`] first.
-pub fn post(id: &str, body: &str, kind: Kind) -> bool {
+/// Show a notification titled "Persimmon", with `subtitle` (where the work
+/// came from) unless it's empty; false where notifications can't work.
+/// Read [`permission`] first.
+pub fn post(id: &str, subtitle: &str, body: &str, kind: Kind) -> bool {
     let Some(center) = center() else {
         return false;
     };
     categories(&center);
     let content = UNMutableNotificationContent::new();
     content.setTitle(ns_string!("Persimmon"));
+    if !subtitle.is_empty() {
+        content.setSubtitle(&NSString::from_str(subtitle));
+    }
     content.setBody(&NSString::from_str(body));
     content.setCategoryIdentifier(match kind {
         Kind::Batch => ns_string!("batch"),
         Kind::File => ns_string!("file"),
+        Kind::Failed => ns_string!("failed"),
+        Kind::Open => ns_string!("open"),
     });
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
         &NSString::from_str(id),
@@ -177,11 +214,10 @@ define_class!(
             response: &UNNotificationResponse,
             done: &DynBlock<dyn Fn()>,
         ) {
-            let action = match response.actionIdentifier().to_string().as_str() {
-                "undo" => Action::Undo,
-                _ => Action::Show,
-            };
-            let id = response.notification().request().identifier().to_string();
+            let request = response.notification().request();
+            let category = request.content().categoryIdentifier().to_string();
+            let action = action_for(&category, &response.actionIdentifier().to_string());
+            let id = request.identifier().to_string();
             if let Some(handler) = HANDLER.get() {
                 handler(id, action);
             }
@@ -231,8 +267,19 @@ mod tests {
     fn notifications_are_unavailable_in_a_test_process() {
         assert!(!available());
         assert_eq!(permission(), Permission::Off);
-        assert!(!post("x", "a.jpg → a.webp", Kind::File));
+        assert!(!post("x", "Finder", "a.jpg → a.webp", Kind::File));
         ask();
         on_action(|_, _| {});
+    }
+
+    #[test]
+    fn the_default_action_follows_the_category() {
+        let default = "com.apple.UNNotificationDefaultActionIdentifier";
+        assert_eq!(action_for("failed", default), Action::History);
+        assert_eq!(action_for("open", default), Action::Open);
+        assert_eq!(action_for("batch", "undo"), Action::Undo);
+        assert_eq!(action_for("file", default), Action::Show);
+        assert_eq!(action_for("failed", "history"), Action::History);
+        assert_eq!(action_for("open", "open"), Action::Open);
     }
 }

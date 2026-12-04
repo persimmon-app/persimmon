@@ -1040,12 +1040,11 @@ pub fn run() {
                 // A Finder conversion that failed, with the window not in
                 // front: the one way anyone hears of it (spec D9).
                 use crate::watch::runner::Notifier;
-                if let Some(note) = native::failure_note(&batch)
+                if let Some(notice) = native::failure_note(&batch)
                     && !persimmon_mac::app_is_active()
                     && finder_notes.allowed()
                 {
-                    let reveal = batch.items.iter().find_map(|i| i.output.clone());
-                    finder_notes.post(&batch.id, &note, true, reveal);
+                    finder_notes.post(&batch.id, &notice);
                 }
             });
             let watch = watching::runner(app.handle(), &runner, &data, notifier);

@@ -30,7 +30,7 @@ impl Notifier for Quiet {
     fn allowed(&self) -> bool {
         false
     }
-    fn post(&self, _: &str, _: &str, _: bool, _: Option<PathBuf>) {}
+    fn post(&self, _: &str, _: &crate::notice::Notice) {}
 }
 
 /// The queue's rig and a watch runner over its engine, pool and claims.

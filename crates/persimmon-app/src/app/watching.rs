@@ -15,6 +15,7 @@ use persimmon_mac::notes;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::{AppState, batch_view, change_settings, lock, pick_folder, settings_view, show_main};
+use crate::notice::{Notice, NoticeKind};
 use crate::settings::SettingsView;
 use crate::watch::burst::QUIET;
 use crate::watch::record::{Record, record_path};
@@ -36,23 +37,24 @@ impl Notifier for MacNotifier {
         notes::permission() == notes::Permission::Allowed
     }
 
-    fn post(&self, id: &str, body: &str, batch: bool, reveal: Option<PathBuf>) {
-        if let Some(path) = reveal {
-            lock(&self.reveal).insert(id.to_string(), path);
+    fn post(&self, id: &str, notice: &Notice) {
+        if let Some(path) = &notice.reveal {
+            lock(&self.reveal).insert(id.to_string(), path.clone());
         }
-        let kind = if batch {
-            notes::Kind::Batch
-        } else {
-            notes::Kind::File
+        let kind = match notice.kind {
+            NoticeKind::Batch => notes::Kind::Batch,
+            NoticeKind::File => notes::Kind::File,
+            NoticeKind::Failed => notes::Kind::Failed,
+            NoticeKind::Open => notes::Kind::Open,
         };
-        notes::post(id, body, kind);
+        notes::post(id, &notice.subtitle, &notice.body, kind);
     }
 }
 
 /// The watch runner, sharing the queue's pool and output-name claims, with
 /// its batches going to History and its rules' lines to the window.
-/// The app's notifier, answering Show files and Undo for every
-/// notification it posts (watch bursts and Finder failures).
+/// The app's notifier, answering Show files, Undo and Show in History for
+/// every notification it posts (watch bursts, Finder and wheel failures).
 pub(super) fn notifier(app: &AppHandle) -> Arc<MacNotifier> {
     let notifier = Arc::new(MacNotifier {
         reveal: Mutex::new(HashMap::new()),
@@ -65,11 +67,13 @@ pub(super) fn notifier(app: &AppHandle) -> Arc<MacNotifier> {
                     crate::reveal::reveal(&path);
                 }
             }
-            // A summary's Undo opens History at that batch (spec D9).
-            notes::Action::Undo => {
+            // A summary's Undo and a failure's Show in History open
+            // History at that batch (spec D9, UI-37).
+            notes::Action::Undo | notes::Action::History => {
                 show_main(&app);
                 let _ = app.emit_to("main", "show-batch", id);
             }
+            notes::Action::Open => show_main(&app),
         });
     }
     notifier

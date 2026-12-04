@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::history::{self, Batch, Item, ItemOutcome, Source};
+use crate::notice::{Notice, NoticeKind};
 use crate::queue::{QueueMode, tilde};
 
 /// How long a rule is quiet before its burst becomes a batch.
@@ -131,25 +132,75 @@ impl Bursts {
     }
 }
 
-/// What the notification at the end of a burst says.
-pub fn summary(batch: &Batch) -> String {
-    let folder = batch.folder.as_deref().map(tilde).unwrap_or_default();
-    let n = batch.items.len();
-    let done = batch
-        .items
-        .iter()
-        .filter(|i| i.outcome == ItemOutcome::Done)
-        .count();
-    let failed = batch
-        .items
-        .iter()
-        .filter(|i| matches!(i.outcome, ItemOutcome::Failed { .. }))
-        .count();
-    if failed == 0 {
-        format!("{folder} — {done} converted")
-    } else {
-        format!("{folder} — {done} of {n} converted, {failed} failed")
+/// How many of a batch's files converted, failed and were stopped.
+pub(crate) struct Counts {
+    pub n: usize,
+    pub done: usize,
+    pub failed: usize,
+    pub stopped: usize,
+}
+
+pub(crate) fn counts(items: &[Item]) -> Counts {
+    let count = |f: fn(&ItemOutcome) -> bool| items.iter().filter(|i| f(&i.outcome)).count();
+    Counts {
+        n: items.len(),
+        done: count(|o| *o == ItemOutcome::Done),
+        failed: count(|o| matches!(o, ItemOutcome::Failed { .. })),
+        stopped: count(|o| matches!(o, ItemOutcome::Cancelled)),
     }
+}
+
+/// "{name} couldn’t be converted — {clause}": one failed file (UI-37).
+pub(crate) fn failed_line(item: &Item) -> Option<String> {
+    let ItemOutcome::Failed { error } = &item.outcome else {
+        return None;
+    };
+    let input = item.inputs.first().map(|p| name(p)).unwrap_or_default();
+    Some(format!(
+        "{input} couldn’t be converted — {}",
+        crate::wording::failure_clause(error.code)
+    ))
+}
+
+/// What the notification at the end of a burst says; `None` when nothing
+/// converted and nothing failed (the person stopped it).
+pub fn summary(batch: &Batch) -> Option<Notice> {
+    let c = counts(&batch.items);
+    if c.done == 0 && c.failed == 0 {
+        return None;
+    }
+    let body = if c.done == c.n {
+        if c.n == 1 {
+            "1 file converted".to_string()
+        } else {
+            format!("All {} converted", c.n)
+        }
+    } else {
+        let mut body = format!("{} of {} converted", c.done, c.n);
+        if c.failed > 0 {
+            body += &format!(" · {} failed", c.failed);
+            if c.failed == 1
+                && let Some(item) = batch
+                    .items
+                    .iter()
+                    .find(|i| matches!(i.outcome, ItemOutcome::Failed { .. }))
+                && let ItemOutcome::Failed { error } = &item.outcome
+            {
+                let input = item.inputs.first().map(|p| name(p)).unwrap_or_default();
+                body += &format!(": {input} — {}", crate::wording::failure_clause(error.code));
+            }
+        }
+        if c.stopped > 0 {
+            body += &format!(" · {} stopped", c.stopped);
+        }
+        body
+    };
+    Some(Notice {
+        subtitle: batch.folder.as_deref().map(tilde).unwrap_or_default(),
+        body,
+        kind: NoticeKind::Batch,
+        reveal: batch.items.iter().rev().find_map(|i| i.output.clone()),
+    })
 }
 
 fn name(p: &Path) -> String {
@@ -158,20 +209,39 @@ fn name(p: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// What a per-file notification says.
-pub fn file_note(item: &Item) -> String {
+/// What a per-file notification says; `folder` is the rule's, as shown.
+pub fn file_note(item: &Item, folder: &str) -> Notice {
     let input = item.inputs.first().map(|p| name(p)).unwrap_or_default();
-    match (&item.outcome, &item.output) {
-        (ItemOutcome::Done, Some(out)) => match &item.note {
-            Some(note) => format!(
-                "{input} → {}, {}",
-                name(out),
-                crate::wording::note_clause(note)
-            ),
-            None => format!("{input} → {}", name(out)),
-        },
-        (ItemOutcome::Failed { error }, _) => format!("{input} failed: {}", error.reason),
-        _ => format!("{input}: nothing written"),
+    let (body, kind, reveal) = match (&item.outcome, &item.output) {
+        (ItemOutcome::Failed { .. }, _) => (
+            failed_line(item).unwrap_or_default(),
+            NoticeKind::Failed,
+            None,
+        ),
+        (ItemOutcome::Cancelled, _) => (
+            format!("{input}: stopped when the rule was paused"),
+            NoticeKind::File,
+            None,
+        ),
+        (_, Some(out)) => (
+            match &item.note {
+                Some(note) => format!(
+                    "{input} → {}, {}",
+                    name(out),
+                    crate::wording::note_clause(note)
+                ),
+                None => format!("{input} → {}", name(out)),
+            },
+            NoticeKind::File,
+            Some(out.clone()),
+        ),
+        _ => (format!("{input}: nothing written"), NoticeKind::File, None),
+    };
+    Notice {
+        subtitle: folder.to_string(),
+        body,
+        kind,
+        reveal,
     }
 }
 
@@ -185,8 +255,14 @@ mod tests {
     fn file_note_appends_the_note() {
         let mut i = item("clip.mov", Some("clip.mp4"));
         i.note = Some("Encoded in software — this Mac’s hardware encoder isn’t available.".into());
-        assert_eq!(file_note(&i), "clip.mov → clip.mp4, encoded in software");
-        assert_eq!(file_note(&item("a.png", Some("a.webp"))), "a.png → a.webp");
+        assert_eq!(
+            file_note(&i, "").body,
+            "clip.mov → clip.mp4, encoded in software"
+        );
+        assert_eq!(
+            file_note(&item("a.png", Some("a.webp")), "").body,
+            "a.png → a.webp"
+        );
     }
 
     fn item(name: &str, out: Option<&str>) -> Item {
@@ -299,31 +375,103 @@ mod tests {
         assert_eq!(b.due(t + QUIET).unwrap().items.len(), 1);
     }
 
-    #[test]
-    fn the_summary_reads_as_drawn() {
+    fn batch_of(items: Vec<Item>) -> Batch {
         let home = PathBuf::from(std::env::var_os("HOME").unwrap());
         let t = Instant::now();
         let mut b = Bursts::new("r1".into(), home.join("Inbox"), None, QUIET);
         b.open_id(t);
-        for i in 0..23 {
-            b.push(item(&format!("{i}.jpg"), Some(&format!("{i}.webp"))), t);
+        for i in items {
+            b.push(i, t);
         }
-        b.push(item("scan-0231.jpg", None), t);
-        let batch = b.close().unwrap();
-        assert_eq!(summary(&batch), "~/Inbox — 23 of 24 converted, 1 failed");
-        b.open_id(t);
-        for i in 0..24 {
-            b.push(item(&format!("{i}.jpg"), Some(&format!("{i}.webp"))), t);
-        }
-        assert_eq!(summary(&b.close().unwrap()), "~/Inbox — 24 converted");
+        b.close().unwrap()
+    }
+
+    fn done(n: usize) -> Vec<Item> {
+        (0..n)
+            .map(|i| item(&format!("{i}.jpg"), Some(&format!("{i}.webp"))))
+            .collect()
+    }
+
+    fn cancelled(name: &str) -> Item {
+        let mut i = item(name, None);
+        i.outcome = ItemOutcome::Cancelled;
+        i
     }
 
     #[test]
-    fn file_notes_name_the_file() {
-        assert_eq!(file_note(&item("a.jpg", Some("a.webp"))), "a.jpg → a.webp");
+    fn a_burst_names_its_one_failure() {
+        let mut items = done(23);
+        items.push(item("scan.tif", None));
+        let n = summary(&batch_of(items)).unwrap();
+        assert_eq!(n.subtitle, "~/Inbox");
         assert_eq!(
-            file_note(&item("scan.jpg", None)),
-            "scan.jpg failed: it's damaged"
+            n.body,
+            "23 of 24 converted · 1 failed: scan.tif — it’s damaged"
         );
+        assert_eq!(n.kind, NoticeKind::Batch);
+        assert!(n.reveal.is_some());
+    }
+
+    #[test]
+    fn a_clean_burst_says_all() {
+        assert_eq!(
+            summary(&batch_of(done(24))).unwrap().body,
+            "All 24 converted"
+        );
+        assert_eq!(
+            summary(&batch_of(done(1))).unwrap().body,
+            "1 file converted"
+        );
+    }
+
+    #[test]
+    fn several_failures_are_counted() {
+        let mut items = done(3);
+        items.push(item("a.tif", None));
+        items.push(item("b.tif", None));
+        assert_eq!(
+            summary(&batch_of(items)).unwrap().body,
+            "3 of 5 converted · 2 failed"
+        );
+    }
+
+    #[test]
+    fn a_burst_that_converted_nothing_says_nothing() {
+        assert!(summary(&batch_of(vec![cancelled("a.png"), cancelled("b.png")])).is_none());
+    }
+
+    #[test]
+    fn stopped_files_are_counted_apart() {
+        let mut items = done(3);
+        items.push(cancelled("a.png"));
+        assert_eq!(
+            summary(&batch_of(items)).unwrap().body,
+            "3 of 4 converted · 1 stopped"
+        );
+    }
+
+    #[test]
+    fn a_failed_file_leads_to_history() {
+        let n = file_note(&item("scan.tif", None), "~/Inbox");
+        assert_eq!(n.body, "scan.tif couldn’t be converted — it’s damaged");
+        assert_eq!(n.kind, NoticeKind::Failed);
+        assert_eq!(n.subtitle, "~/Inbox");
+        assert!(n.reveal.is_none());
+    }
+
+    #[test]
+    fn a_stopped_file_says_why() {
+        let n = file_note(&cancelled("a.png"), "~/Inbox");
+        assert_eq!(n.body, "a.png: stopped when the rule was paused");
+        assert_eq!(n.kind, NoticeKind::File);
+        assert!(n.reveal.is_none());
+    }
+
+    #[test]
+    fn a_converted_file_shows_its_output() {
+        let n = file_note(&item("a.jpg", Some("a.webp")), "~/Inbox");
+        assert_eq!(n.body, "a.jpg → a.webp");
+        assert_eq!(n.kind, NoticeKind::File);
+        assert_eq!(n.reveal, Some(PathBuf::from("/in/converted/a.webp")));
     }
 }

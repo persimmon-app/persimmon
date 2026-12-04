@@ -24,6 +24,7 @@ use persimmon_core::registry::Registry;
 use persimmon_core::watch::{Change, Timing, WatchSpec, Watcher, files_in};
 
 use crate::history::{self, Batch, Item, ItemOutcome, MovedOriginal};
+use crate::notice::Notice;
 use crate::queue::QueueMode;
 use crate::watch::burst::{Bursts, file_note, summary};
 use crate::watch::record::{FileStamp, Record, record_path};
@@ -38,9 +39,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub trait Notifier: Send + Sync {
     /// Whether notifications may be shown now: read before each one.
     fn allowed(&self) -> bool;
-    /// `batch`: a burst's summary (Show files and Undo) rather than one
-    /// file's note; `reveal` is what Show files shows.
-    fn post(&self, id: &str, body: &str, batch: bool, reveal: Option<PathBuf>);
+    fn post(&self, id: &str, notice: &Notice);
 }
 
 /// What the runner works with.
@@ -504,11 +503,10 @@ impl Shared {
 
     /// A finished burst: into History, and its summary notification.
     fn deliver(&self, batch: Batch) {
-        if self.deps.notifier.allowed() {
-            let reveal = batch.items.iter().rev().find_map(|i| i.output.clone());
-            self.deps
-                .notifier
-                .post(&batch.id, &summary(&batch), true, reveal);
+        if self.deps.notifier.allowed()
+            && let Some(notice) = summary(&batch)
+        {
+            self.deps.notifier.post(&batch.id, &notice);
         }
         (self.deps.on_batch)(batch);
     }
@@ -734,7 +732,7 @@ impl Shared {
         let item = Item {
             inputs: vec![path.to_path_buf()],
             output_mtime: output.as_deref().and_then(history::stamp),
-            output: output.clone(),
+            output,
             output_size,
             size: stamp.size,
             outcome,
@@ -747,9 +745,10 @@ impl Shared {
         };
         if rs.notify_each.load(Ordering::Relaxed) && self.deps.notifier.allowed() {
             let n = lock(&rs.bursts).len();
+            let folder = crate::queue::tilde(&rule.folder);
             self.deps
                 .notifier
-                .post(&format!("{batch_id}/{n}"), &file_note(&item), false, output);
+                .post(&format!("{batch_id}/{n}"), &file_note(&item, &folder));
         }
         let burst_done = {
             let mut bursts = lock(&rs.bursts);
@@ -899,11 +898,12 @@ mod tests {
         fn allowed(&self) -> bool {
             !self.off
         }
-        fn post(&self, id: &str, body: &str, batch: bool, _reveal: Option<PathBuf>) {
-            self.posts
-                .lock()
-                .unwrap()
-                .push((id.into(), body.into(), batch));
+        fn post(&self, id: &str, notice: &Notice) {
+            self.posts.lock().unwrap().push((
+                id.into(),
+                notice.body.clone(),
+                notice.kind == crate::notice::NoticeKind::Batch,
+            ));
         }
     }
 
@@ -1471,7 +1471,7 @@ mod tests {
         assert_eq!(posts.len(), 1, "{posts:?}");
         assert!(posts[0].2);
         assert_eq!(posts[0].0, r.batches()[0].id);
-        assert!(posts[0].1.ends_with("— 3 converted"), "{}", posts[0].1);
+        assert_eq!(posts[0].1, "All 3 converted");
         rule.notify_each = true;
         w.apply(vec![r.running(&rule)]);
         r.png("d.png");

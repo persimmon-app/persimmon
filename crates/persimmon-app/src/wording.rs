@@ -144,6 +144,23 @@ pub fn legacy_note(text: &str) -> String {
     }
 }
 
+/// Why a file failed, as a notification's clause: "scan.tif couldn’t be
+/// converted — it’s damaged" (UI-37). From the code, not the engine's
+/// words, which History keeps in full.
+pub fn failure_clause(code: ErrorCode) -> &'static str {
+    match code {
+        ErrorCode::CorruptInput => "it’s damaged",
+        ErrorCode::UnsupportedInput => "Persimmon can’t read it",
+        ErrorCode::UnsupportedConversion => "it can’t become that format",
+        ErrorCode::BackendMissing => "FFmpeg isn’t installed",
+        ErrorCode::OutputNotWritable => "its folder can’t be written to",
+        ErrorCode::InputNotFound => "it was moved or deleted",
+        ErrorCode::OutputExists => "a file with its name is already there",
+        ErrorCode::Cancelled => "it was stopped",
+        ErrorCode::Internal | ErrorCode::Usage => "something went wrong",
+    }
+}
+
 /// A note shortened for a notification's line: "a.mov → a.mp4, encoded in
 /// software".
 pub fn note_clause(note: &str) -> String {
@@ -232,6 +249,16 @@ fn fix(f: &Fix) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_says_why_in_a_clause() {
+        assert_eq!(failure_clause(ErrorCode::CorruptInput), "it’s damaged");
+        assert_eq!(
+            failure_clause(ErrorCode::InputNotFound),
+            "it was moved or deleted"
+        );
+        assert_eq!(failure_clause(ErrorCode::Internal), "something went wrong");
+    }
 
     #[test]
     fn fixes_that_can_be_done_have_an_action() {

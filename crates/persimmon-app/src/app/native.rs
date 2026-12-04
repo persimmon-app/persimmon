@@ -13,8 +13,10 @@ use persimmon_mac::services::{Service, ServiceRequest};
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::{AppState, emit_note, emit_rows, lock, show_main, wheel};
-use crate::history::{Batch, ItemOutcome, Source};
+use crate::history::{Batch, Source};
+use crate::notice::{Notice, NoticeKind};
 use crate::queue::{Queue, ReceiveFailure, Received, Recipe, RowView};
+use crate::watch::burst::{counts, failed_line};
 
 /// After this long, a file still coming from Photos is downloading from
 /// iCloud.
@@ -35,23 +37,32 @@ pub(super) fn add_service_paths(
 }
 
 /// What a Finder or wheel batch with failures says when the window isn't
-/// in front (spec D9); `None` for any other batch.
-pub(super) fn failure_note(batch: &Batch) -> Option<String> {
-    if !matches!(batch.source, Source::Finder | Source::Wheel) {
+/// in front (spec D9, UI-37); `None` for any other batch.
+pub(super) fn failure_note(batch: &Batch) -> Option<Notice> {
+    let subtitle = match batch.source {
+        Source::Finder => "Finder",
+        Source::Wheel => "Wheel",
+        _ => return None,
+    };
+    let c = counts(&batch.items);
+    if c.failed == 0 {
         return None;
     }
-    let n = batch.items.len();
-    let done = batch
-        .items
-        .iter()
-        .filter(|i| i.outcome == ItemOutcome::Done)
-        .count();
-    let failed = batch
-        .items
-        .iter()
-        .filter(|i| matches!(i.outcome, ItemOutcome::Failed { .. }))
-        .count();
-    (failed > 0).then(|| format!("{done} of {n} converted, {failed} failed"))
+    let body = if c.n == 1 {
+        failed_line(&batch.items[0])?
+    } else {
+        let mut body = format!("{} of {} converted · {} failed", c.done, c.n, c.failed);
+        if c.stopped > 0 {
+            body += &format!(" · {} stopped", c.stopped);
+        }
+        body + " — see History"
+    };
+    Some(Notice {
+        subtitle: subtitle.into(),
+        body,
+        kind: NoticeKind::Failed,
+        reveal: None,
+    })
 }
 
 /// Which overlay a promised file was dropped on.
@@ -255,6 +266,7 @@ pub(super) fn install(app: &AppHandle, staging: &Path) {
 mod tests {
     use super::*;
     use crate::history::{Batch, Item, ItemOutcome, Source};
+    use persimmon_core::error::ErrorCode;
 
     /// A batch is tagged with where its files were dropped: the main
     /// window, the drop panel or the wheel (UI-30).
@@ -373,13 +385,46 @@ mod tests {
 
     #[test]
     fn a_finder_or_wheel_batch_with_failures_has_a_note() {
-        for source in [Source::Finder, Source::Wheel] {
-            assert_eq!(
-                failure_note(&batch(source, &[true, true, false])).as_deref(),
-                Some("2 of 3 converted, 1 failed")
-            );
+        for (source, word) in [(Source::Finder, "Finder"), (Source::Wheel, "Wheel")] {
+            let n = failure_note(&batch(source, &[true, true, false])).unwrap();
+            assert_eq!(n.subtitle, word);
+            assert_eq!(n.body, "2 of 3 converted · 1 failed — see History");
+            assert_eq!(n.kind, NoticeKind::Failed);
             assert_eq!(failure_note(&batch(source, &[true, true])), None);
         }
         assert_eq!(failure_note(&batch(Source::Window, &[true, false])), None);
+    }
+
+    #[test]
+    fn one_failure_from_the_wheel_is_named() {
+        let mut b = batch(Source::Wheel, &[false]);
+        b.items[0].inputs = vec![PathBuf::from("/in/interview.mov")];
+        if let ItemOutcome::Failed { error } = &mut b.items[0].outcome {
+            error.code = ErrorCode::UnsupportedConversion;
+        }
+        let n = failure_note(&b).unwrap();
+        assert_eq!(n.subtitle, "Wheel");
+        assert_eq!(
+            n.body,
+            "interview.mov couldn’t be converted — it can’t become that format"
+        );
+        assert_eq!(n.kind, NoticeKind::Failed);
+    }
+
+    #[test]
+    fn several_failures_point_to_history() {
+        let n = failure_note(&batch(Source::Finder, &[true, true, true, false, false])).unwrap();
+        assert_eq!(n.subtitle, "Finder");
+        assert_eq!(n.body, "3 of 5 converted · 2 failed — see History");
+    }
+
+    #[test]
+    fn a_finder_batch_counts_stopped_apart() {
+        let mut b = batch(Source::Finder, &[true, true, true, false, false]);
+        b.items[4].outcome = ItemOutcome::Cancelled;
+        assert_eq!(
+            failure_note(&b).unwrap().body,
+            "3 of 5 converted · 1 failed · 1 stopped — see History"
+        );
     }
 }

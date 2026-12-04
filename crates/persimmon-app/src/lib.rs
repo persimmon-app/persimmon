@@ -11,6 +11,8 @@ pub mod history;
 #[cfg(target_os = "macos")]
 mod menu;
 #[cfg(target_os = "macos")]
+pub mod notice;
+#[cfg(target_os = "macos")]
 pub mod presets;
 #[cfg(target_os = "macos")]
 pub mod queue;
