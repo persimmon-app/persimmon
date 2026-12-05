@@ -35,10 +35,10 @@ export const onConfirmQuit = (f: (p: { running: number; rules: number } | null) 
 import type { QueueMode, SettingsView, WheelConfirm, WheelShow } from "./types";
 
 export const dropPaths = (paths: string[]) => invoke<RowView[]>("drop_paths", { paths });
-/** A promised file dropped on the panel started arriving (one per file). */
 /** The drop panel: a drag of promised files (Photos, Mail) came over it or left. */
 export const onDropHover = (f: (h: { inside: boolean; photos: boolean }) => void): Promise<UnlistenFn> =>
   listen<{ inside: boolean; photos: boolean }>("drop-hover", (e) => f(e.payload));
+/** A promised file dropped on the panel started arriving (one per file). */
 export const onPanelAdded = (f: (n: number) => void): Promise<UnlistenFn> => listen<number>("panel-added", (e) => f(e.payload));
 /** The wheel: a drop with its point, in the wheel window's points. */
 export const wheelDrop = (paths: string[], x: number, y: number) => invoke<void>("wheel_drop", { paths, x, y });
@@ -120,10 +120,10 @@ export const notifications = () => invoke<NotificationsState>("notifications");
 export const openNotificationSettings = () => invoke<boolean>("open_notification_settings");
 export const openPrivacySettings = () => invoke<boolean>("open_privacy_settings");
 export const onWatch = (f: () => void): Promise<UnlistenFn> => listen("watch", () => f());
-/** A notification's Undo: show this batch in History. */
 /** A row a notification or the wheel points at (UI-34): select it, with its note. */
 export const onShowRow = (f: (r: { id: RowId; note: string | null }) => void): Promise<UnlistenFn> =>
   listen<{ id: RowId; note: string | null }>("show-row", (e) => f(e.payload));
+/** A notification's Undo: show this batch in History. */
 export const onShowBatch = (f: (id: string) => void): Promise<UnlistenFn> => listen<string>("show-batch", (e) => f(e.payload));
 
 /** System Settings → Keyboard → Keyboard Shortcuts, where Services are shown or hidden. */

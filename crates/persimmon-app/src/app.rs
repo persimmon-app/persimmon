@@ -90,17 +90,35 @@ pub fn badge(running: usize) -> Option<i64> {
 /// Show how many rows are converting on the Dock icon, when that changed.
 /// Only the queue's rows: watch rules have their own summaries.
 fn update_badge(app: &AppHandle) {
-    static SHOWN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static SHOWN: Mutex<usize> = Mutex::new(0);
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    let running = state.queue().running();
-    if SHOWN.swap(running, std::sync::atomic::Ordering::SeqCst) == running {
+    update_badge_with(
+        &SHOWN,
+        || state.queue().running(),
+        |count| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_badge_count(count);
+            }
+        },
+    );
+}
+
+/// Read the running count and show it, both under `gate` (the count last
+/// shown), so a slower reader never shows an older count last.
+fn update_badge_with(
+    gate: &Mutex<usize>,
+    read: impl FnOnce() -> usize,
+    set: impl FnOnce(Option<i64>),
+) {
+    let mut shown = lock(gate);
+    let running = read();
+    if *shown == running {
         return;
     }
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.set_badge_count(badge(running));
-    }
+    *shown = running;
+    set(badge(running));
 }
 
 fn emit_rows(app: &AppHandle, rows: &[RowView]) {
@@ -111,6 +129,18 @@ fn emit_rows(app: &AppHandle, rows: &[RowView]) {
 
 /// Change the settings, save them, apply output changes to the queue, and
 /// tell every window.
+/// Apply `f` to `settings` and save them to `file`: whether anything
+/// changed.
+fn update_settings(settings: &mut Settings, file: &Path, f: impl FnOnce(&mut Settings)) -> bool {
+    let before = settings.clone();
+    f(settings);
+    let changed = *settings != before;
+    if changed {
+        let _ = save(file, settings);
+    }
+    changed
+}
+
 fn change_settings(
     app: &AppHandle,
     state: &AppState,
@@ -119,8 +149,7 @@ fn change_settings(
     let (new, output_changed) = {
         let mut settings = lock(&state.settings);
         let before = (settings.output.clone(), settings.fallback.clone());
-        f(&mut settings);
-        let _ = save(&state.settings_file, &settings);
+        update_settings(&mut settings, &state.settings_file, f);
         let changed = before != (settings.output.clone(), settings.fallback.clone());
         (settings.clone(), changed)
     };
@@ -1003,21 +1032,35 @@ pub(crate) fn attention(app: &AppHandle, id: RowId, notice: &Notice) {
     std::thread::spawn(move || {
         use persimmon_mac::notes;
         if notes::permission() == notes::Permission::Allowed {
-            let id = format!("row-{id}");
+            let id = format!("row-{}-{id}", launch());
             notes::post(&id, &notice.subtitle, &notice.body, notes::Kind::Open);
         }
     });
 }
 
-/// The row a notification's Open Persimmon is about: "row-12" → 12.
-fn row_of(id: &str) -> Option<RowId> {
-    id.strip_prefix("row-")?.parse().ok()
+/// This launch's token, in a row notification's id: row ids restart each
+/// launch, so an earlier launch's notification names no row now.
+fn launch() -> u64 {
+    static LAUNCH: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *LAUNCH.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs())
+    })
+}
+
+/// The row a notification's Open Persimmon is about, if this launch
+/// posted it: "row-{launch}-12" → 12.
+fn row_of(id: &str, launch: u64) -> Option<RowId> {
+    let (from, row) = id.strip_prefix("row-")?.split_once('-')?;
+    (from.parse::<u64>().ok()? == launch).then_some(())?;
+    row.parse().ok()
 }
 
 /// Open the window at a row (Open Persimmon): selected, with no note.
 pub(crate) fn open_row(app: &AppHandle, id: &str) {
     show_main(app);
-    if let Some(id) = row_of(id) {
+    if let Some(id) = row_of(id, launch()) {
         let _ = app.emit_to("main", "show-row", ShowRow { id, note: None });
     }
 }
@@ -1328,6 +1371,23 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
 
+    /// A change that changes nothing writes nothing: each promised file
+    /// on the wheel used to save `settings.json` again (spec D9).
+    #[test]
+    fn an_unchanged_setting_is_not_saved_again() {
+        let dir = std::env::temp_dir().join(format!("prsm-app-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.json");
+        let mut s = crate::settings::Settings::default();
+        assert!(super::update_settings(&mut s, &file, |s| s.wheel = true));
+        assert!(file.exists());
+        std::fs::remove_file(&file).unwrap();
+        assert!(!super::update_settings(&mut s, &file, |s| s.wheel = true));
+        let saved_again = file.exists();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!saved_again, "an unchanged setting was saved again");
+    }
+
     #[test]
     fn the_dock_shows_the_running_count() {
         assert_eq!(super::badge(0), None);
@@ -1336,9 +1396,39 @@ mod tests {
 
     #[test]
     fn a_notifications_id_names_its_row() {
-        assert_eq!(super::row_of("row-12"), Some(12));
-        assert_eq!(super::row_of("w123-4"), None);
-        assert_eq!(super::row_of("row-x"), None);
+        assert_eq!(super::row_of("row-7-12", 7), Some(12));
+        assert_eq!(super::row_of("w123-4", 7), None);
+        assert_eq!(super::row_of("row-7-x", 7), None);
+    }
+
+    /// Row ids restart each launch: an earlier launch's notification
+    /// must not select whatever row has its number now.
+    #[test]
+    fn a_notification_from_another_launch_selects_nothing() {
+        assert_eq!(super::row_of("row-7-12", 7), Some(12));
+        assert_eq!(super::row_of("row-6-12", 7), None);
+        assert_eq!(super::row_of("row-12", 7), None);
+    }
+
+    /// The count is read and shown under one gate, so two sinks racing
+    /// can't leave an older count on the Dock.
+    #[test]
+    fn the_badge_reads_the_queue_under_its_gate() {
+        let gate = std::sync::Mutex::new(0);
+        let mut set = None;
+        super::update_badge_with(
+            &gate,
+            || {
+                assert!(gate.try_lock().is_err(), "read outside the gate");
+                2
+            },
+            |b| set = Some(b),
+        );
+        assert_eq!(set, Some(Some(2)));
+        super::update_badge_with(&gate, || 2, |_| panic!("an unchanged count set again"));
+        let mut cleared = None;
+        super::update_badge_with(&gate, || 0, |b| cleared = Some(b));
+        assert_eq!(cleared, Some(None));
     }
 
     /// A line stored before items had views still loads, and reads as

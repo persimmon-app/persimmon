@@ -367,7 +367,9 @@ impl WatchRunner {
                 record.mark(from, stamp);
                 let _ = record.save();
             }
-            None if !rule.is_empty() => {
+            // A paused rule's record learns it too; a removed rule's,
+            // deleted with it, isn't made again.
+            None if !rule.is_empty() && record_path(&self.shared.deps.data, rule).exists() => {
                 let mut record = Record::open(&record_path(&self.shared.deps.data, rule));
                 record.mark(from, stamp);
                 let _ = record.save();
@@ -424,14 +426,14 @@ impl Shared {
         (self.deps.on_status)(status);
     }
 
-    /// Change a running rule's status.
+    /// Change a running rule's status; a removed rule's stays gone.
     fn update(&self, rs: &RuleShared, f: impl FnOnce(&mut RuleStatus)) {
         let id = &rs.running.rule.id;
         let status = {
             let mut statuses = lock(&self.statuses);
-            let s = statuses
-                .entry(id.clone())
-                .or_insert_with(|| RuleStatus::new(id, WatchState::Watching));
+            let Some(s) = statuses.get_mut(id) else {
+                return;
+            };
             f(s);
             s.clone()
         };
@@ -1611,6 +1613,38 @@ mod tests {
         assert!(r.results().is_empty());
         w.apply(vec![]);
         assert!(w.statuses().is_empty());
+    }
+
+    /// A run's last word after its rule was removed (a file finishing as
+    /// it stops) must not bring the rule's status back (spec D9).
+    #[test]
+    fn a_removed_rules_status_never_comes_back() {
+        let r = rig("removed-status");
+        let w = r.runner();
+        w.apply(vec![r.running(&r.rule())]);
+        let rs = Arc::clone(&lock(&w.shared.runs)["r1"].shared);
+        w.apply(vec![]);
+        let told = r.statuses.lock().unwrap().len();
+        w.shared.update(&rs, |_| {});
+        assert!(w.statuses().is_empty());
+        assert_eq!(r.statuses.lock().unwrap().len(), told);
+    }
+
+    /// Undoing a removed rule's batch puts its originals back, but must
+    /// not re-create the record that removing the rule deleted (spec D9).
+    #[test]
+    fn restoring_into_a_removed_rule_leaves_no_record() {
+        let r = rig("removed-record");
+        let w = r.runner();
+        w.apply(vec![r.running(&r.rule())]);
+        let a = r.png("a.png");
+        wait("a converted", || r.results() == ["a.webp"]);
+        w.apply(vec![]);
+        let path = crate::watch::record::record_path(&r.dir.join("data"), "r1");
+        crate::watch::record::Record::forget(&path);
+        let stamp = crate::watch::record::FileStamp::of(&std::fs::metadata(&a).unwrap()).unwrap();
+        w.mark_restored("r1", &a, stamp);
+        assert!(!path.exists(), "a removed rule's record came back");
     }
 
     /// History takes its own lock in `on_batch`, and an undo holds it while

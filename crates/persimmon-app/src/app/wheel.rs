@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::{AppState, attention, change_settings, emit_note, emit_rows, lock, native, show_main};
 use crate::history::Source;
-use crate::queue::{QueueMode, Recipe};
+use crate::queue::{AddNote, Queue, QueueMode, Recipe, RowView};
 use crate::settings::Settings;
 use crate::wheel::{self as geometry, Hit, HubText, count};
 
@@ -111,7 +111,14 @@ pub fn format_for_type(uti: &str) -> Option<FormatId> {
         "com.apple.quicktime-movie" => Mov,
         "public.mpeg-4" => Mp4,
         "public.mp3" => Mp3,
-        "com.apple.m4a-audio" => M4a,
+        "com.apple.m4a-audio" | "public.mpeg-4-audio" => M4a,
+        "com.microsoft.bmp" => Bmp,
+        "org.webmproject.webm" => Webm,
+        "public.avi" => Avi,
+        "org.xiph.flac" => Flac,
+        // A `.tgz`; plain gzip (`org.gnu.gnu-zip-archive`) may hold
+        // anything, so it stays unguessed.
+        "org.gnu.gnu-zip-tar-archive" => TarGz,
         "com.microsoft.waveform-audio" => Wav,
         "com.adobe.pdf" => Pdf,
         "public.zip-archive" => Zip,
@@ -223,6 +230,12 @@ fn confirm_then_hide(app: &AppHandle, offer: &Offer, choice: Choice, files: usiz
         std::thread::sleep(CONFIRM);
         hide(&app, shown);
     });
+}
+
+/// Whether a close from the wheel's window (a blur, Esc) hides it: not
+/// while the showing `shown` is being confirmed.
+pub fn blur_hides(confirming: u64, shown: u64) -> bool {
+    confirming != shown
 }
 
 /// A click from the wheel's window: a segment, the hub (`None`), or `-1`.
@@ -593,29 +606,44 @@ pub(super) fn apply(app: &AppHandle, on: bool) {
     });
 }
 
+/// Rows added for a wheel pick: those that start, those held for a
+/// format, and the queue's note about the add.
+pub struct Added {
+    pub rows: Vec<RowView>,
+    pub held: Vec<RowView>,
+    pub note: Option<AddNote>,
+}
+
+/// Add `paths` to `queue` to become `t` (a folder adds the files in it).
+/// What can't become `t` waits for a format rather than start as its
+/// default (UI-34).
+pub fn convert_into(queue: &mut Queue, paths: &[PathBuf], t: FormatId) -> Added {
+    let rows = queue.add_with(paths, &Recipe::Mode(QueueMode::Convert));
+    let ids: Vec<_> = rows.iter().map(|r| r.id).collect();
+    let mut changed = queue.set_target(&ids, t).changed;
+    let held = queue.hold(&ids, t);
+    changed.extend(held.iter().cloned());
+    let rows = rows
+        .into_iter()
+        .map(|r| changed.iter().find(|c| c.id == r.id).cloned().unwrap_or(r))
+        .collect();
+    Added {
+        rows,
+        held,
+        note: queue.take_note(),
+    }
+}
+
 /// Carry out `choice` for `paths`: converting and starting (tagged
-/// `source`), or queueing and showing the window.
-fn act(app: &AppHandle, paths: &[PathBuf], choice: Choice, source: Source) {
+/// `source`), or queueing and showing the window. How many rows it
+/// added, which the confirmation counts.
+fn act(app: &AppHandle, paths: &[PathBuf], choice: Choice, source: Source) -> usize {
     let Some(state) = app.try_state::<AppState>() else {
-        return;
+        return 0;
     };
     match choice {
         Choice::Convert(t) => {
-            let (rows, held, note) = {
-                let mut queue = state.queue();
-                let rows = queue.add_with(paths, &Recipe::Mode(QueueMode::Convert));
-                let ids: Vec<_> = rows.iter().map(|r| r.id).collect();
-                let mut changed = queue.set_target(&ids, t).changed;
-                // What can't become the pick waits for a format rather than
-                // start as its default (UI-34).
-                let held = queue.hold(&ids, t);
-                changed.extend(held.iter().cloned());
-                let rows: Vec<_> = rows
-                    .into_iter()
-                    .map(|r| changed.iter().find(|c| c.id == r.id).cloned().unwrap_or(r))
-                    .collect();
-                (rows, held, queue.take_note())
-            };
+            let Added { rows, held, note } = convert_into(&mut state.queue(), paths, t);
             // The rows first, so the window can select the one it's
             // pointed at; held files ask once, however many (UI-34).
             emit_rows(app, &rows);
@@ -626,6 +654,7 @@ fn act(app: &AppHandle, paths: &[PathBuf], choice: Choice, source: Source) {
             }
             change_settings(app, &state, |s| chosen(s, t));
             state.runner.start_from(source);
+            rows.len()
         }
         Choice::Queue => {
             let recipe = state.recipe();
@@ -636,8 +665,9 @@ fn act(app: &AppHandle, paths: &[PathBuf], choice: Choice, source: Source) {
             emit_rows(app, &rows);
             emit_note(app, note);
             show_main(app);
+            rows.len()
         }
-        Choice::Cancel => {}
+        Choice::Cancel => 0,
     }
 }
 
@@ -664,8 +694,8 @@ pub(super) fn wheel_drop(app: AppHandle, paths: Vec<PathBuf>, x: f64, y: f64) {
     let offer = shown.unwrap_or_else(|| offer(&Registry::builtin(), &paths, &recent(&app)));
     let hit = landing(geometry::hit(x, y, offer.formats.len()), armed);
     let choice = decide(&offer, hit);
-    act(&app, &paths, choice, Source::Wheel);
-    confirm_then_hide(&app, &offer, choice, paths.len());
+    let added = act(&app, &paths, choice, Source::Wheel);
+    confirm_then_hide(&app, &offer, choice, added);
 }
 
 /// What a click from the wheel's window does.
@@ -699,14 +729,21 @@ pub fn on_pick(taken: Option<(Offer, bool)>, index: Option<i64>) -> Pick {
 pub(super) fn wheel_pick(app: AppHandle, index: Option<i64>) {
     match on_pick(take(&app), index) {
         Pick::Act(offer, choice) => {
-            act(&app, &offer.files, choice, Source::Finder);
-            confirm_then_hide(&app, &offer, choice, offer.files.len());
+            let added = act(&app, &offer.files, choice, Source::Finder);
+            confirm_then_hide(&app, &offer, choice, added);
         }
         Pick::Keep(offer) => {
             if let Some(state) = app.try_state::<AppState>() {
                 lock(&state.wheel).offer = Some(offer);
             }
         }
+        // The window that Queue brought forward blurs the wheel: its
+        // `-1` leaves the confirmation showing.
+        Pick::Close
+            if !blur_hides(
+                CONFIRMING.load(Ordering::SeqCst),
+                SHOWN.load(Ordering::SeqCst),
+            ) => {}
         Pick::Close => hide_now(&app),
     }
 }
@@ -814,6 +851,49 @@ mod tests {
     fn a_queued_drop_lights_the_hub() {
         let c = confirmation(&mp4_gif(), Choice::Queue, 3).unwrap();
         assert_eq!(c.index, None);
+        assert_eq!(c.hub, hub_text("ADDED", "3 FILES"));
+    }
+
+    #[test]
+    fn format_for_type_knows_what_persimmon_reads() {
+        for (uti, f) in [
+            ("com.microsoft.bmp", Bmp),
+            ("org.webmproject.webm", Webm),
+            ("public.avi", Avi),
+            ("org.xiph.flac", Flac),
+            ("public.mpeg-4-audio", M4a),
+            ("org.gnu.gnu-zip-tar-archive", TarGz),
+        ] {
+            assert_eq!(format_for_type(uti), Some(f), "{uti}");
+        }
+    }
+
+    /// The click-mode Queue brings the window forward, which blurs the
+    /// wheel: that `-1` must not cut its own confirmation short.
+    #[test]
+    fn a_blur_during_the_confirmation_keeps_the_wheel() {
+        assert!(!blur_hides(4, 4));
+        assert!(blur_hides(3, 4));
+        assert!(blur_hides(u64::MAX, 4));
+    }
+
+    /// A dropped folder adds the files in it: the confirmation counts
+    /// those rows, not the one path.
+    #[test]
+    fn a_dropped_folder_confirms_its_files() {
+        let dir = std::env::temp_dir().join(format!("prsm-wheel-folder-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in ["a.png", "b.png", "c.png"] {
+            std::fs::write(dir.join(n), persimmon_corpus::PNG_1X1).unwrap();
+        }
+        let mut q = crate::queue::Queue::new(
+            Registry::builtin(),
+            persimmon_core::output::OutputPolicy::default(),
+        );
+        let added = convert_into(&mut q, std::slice::from_ref(&dir), Jpeg);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(added.rows.len(), 3);
+        let c = confirmation(&mp4_gif(), Choice::Queue, added.rows.len()).unwrap();
         assert_eq!(c.hub, hub_text("ADDED", "3 FILES"));
     }
 

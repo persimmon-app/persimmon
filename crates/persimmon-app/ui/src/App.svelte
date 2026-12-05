@@ -379,7 +379,6 @@
       ipc.onRow(upsert),
       ipc.onMenu(onMenuItem),
       ipc.onConfirmQuit((p) => { quitRules = p?.rules ?? 0; confirmQuit = true; }),
-      // A notification's Undo opens History at that batch (spec D9).
       // A file from the wheel or the drop window that needs the person (UI-34).
       ipc.onShowRow(({ id, note }) => {
         view = "queue";
@@ -389,6 +388,7 @@
         else pendingRow = id;
         if (note) messages.show({ kind: "note", text: note });
       }),
+      // A notification's Undo opens History at that batch (spec D9).
       ipc.onShowBatch((id) => { historyText = ""; historyFilter = "all"; focusBatch = id; view = "history"; refreshHistory(); }),
       ipc.onSettings((s) => (settings = s)),
       getCurrentWebview().onDragDropEvent((e) => {

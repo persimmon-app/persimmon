@@ -6,8 +6,8 @@
 //! Services.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use persimmon_mac::panel::PanelLevel;
 use persimmon_mac::promises::{PromiseEvent, ReceiveCause};
@@ -304,8 +304,9 @@ struct DropHover {
 const GRIP: f64 = 14.0;
 /// How long the drop panel rests before where it was moved is saved.
 const SETTLE: Duration = Duration::from_millis(500);
-/// Each move of the drop panel's number: only the last one is saved.
-static MOVES: AtomicU64 = AtomicU64::new(0);
+/// The drop panel's latest move (where to, and when) while one thread
+/// waits for it to rest; `None` when no thread waits.
+static MOVED: Mutex<Option<((f64, f64), Instant)>> = Mutex::new(None);
 
 /// The drop panel's grip and its place: where it was last moved to, if
 /// that's still on a screen, and saved again as it's moved (UI-51). Main
@@ -326,15 +327,30 @@ fn place_drop_panel(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Save where the drop panel was moved to, once it has rested.
+/// Save where the drop panel was moved to, once it has rested. One
+/// thread waits however many moves a drag makes.
 fn remember_drop_origin(app: &AppHandle, origin: (f64, f64)) {
-    let n = MOVES.fetch_add(1, Ordering::SeqCst) + 1;
+    if lock(&MOVED).replace((origin, Instant::now())).is_some() {
+        return;
+    }
     let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(SETTLE);
-        if MOVES.load(Ordering::SeqCst) != n {
-            return;
-        }
+        let origin = loop {
+            let wait = {
+                let mut moved = lock(&MOVED);
+                let Some((origin, at)) = *moved else {
+                    return;
+                };
+                match SETTLE.checked_sub(at.elapsed()) {
+                    Some(wait) if !wait.is_zero() => wait,
+                    _ => {
+                        *moved = None;
+                        break origin;
+                    }
+                }
+            };
+            std::thread::sleep(wait);
+        };
         if let Some(state) = app.try_state::<AppState>() {
             change_settings(&app, &state, |s| s.drop_origin = Some(origin));
         }
