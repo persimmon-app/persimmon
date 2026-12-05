@@ -4,7 +4,7 @@
 
 An open-source file conversion toolkit for Linux, Windows and macOS. Everything runs locally; there is no network code in the build.
 
-> Version 0.5: the beta. Watch folders, Finder's right-click menu, the format wheel and Photos, beside the app and the command line. Both convert and compress images, audio and video; make, merge, split and render PDFs; and extract and create archives.
+> Version 0.6: interaction and polish. The app shows what it's doing and answers what you do, with every action in a menu and its shortcut, beside watch folders, Finder's right-click menu, the format wheel, Photos and the command line. Both convert and compress images, audio and video; make, merge, split and render PDFs; and extract and create archives.
 >
 > **macOS comes first.** The engine and CLI are platform-neutral and build on all three from the first commit, but the GUI and shell integration are built out on macOS through to v1.0 before Windows and Linux begin.
 

@@ -30,7 +30,7 @@ const SETTINGS: SettingsView = {
 };
 
 const ENGINES: EnginesView = {
-  ffmpeg: { path: "/Applications/Persimmon.app/Contents/MacOS/ffmpeg", version: "9.0.2" }, ffmpegError: null, images: true, rar: true, version: "0.5.0", hardware: ["H.264", "HEVC"],
+  ffmpeg: { path: "/Applications/Persimmon.app/Contents/MacOS/ffmpeg", version: "9.0.2" }, ffmpegError: null, images: true, rar: true, version: "0.6.0", hardware: ["H.264", "HEVC"],
 };
 
 let nextId = 1;

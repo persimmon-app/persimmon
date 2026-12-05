@@ -4,6 +4,45 @@ Every release of Persimmon and what changed in it. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.6.0] - unreleased
+
+Interaction and polish. Persimmon's app now shows what it's doing and answers what you do: every control has hover, pressed and focus states, the mode you're in is always visible, messages come and go, and every action is in a menu with its shortcut. `prsm` and `persimmon-core` are unchanged; their version follows the app's.
+
+### Changed
+
+- Every button, chip, switch and sidebar item answers hover, a press and keyboard focus, and the app uses one switch, one chip and one meaning per icon throughout. Native checkboxes and radios take Persimmon's colour.
+- The window has one title bar, with the title centred and Settings a click away, and each view has its own toolbar: the queue's, History's search and filters, and Watch folders' New rule.
+- The current mode is always checked, in the sidebar and the Convert menu. The toolbar shows the control for the rows' job, the button says what Start will do and to how many files, and changing the mode with rows queued says what changes.
+- The empty queue changes with the mode, and a new install's card, the upgrade tip and the permission sentence tell one story.
+- Messages have a kind and a lifetime: confirmations fade, warnings stay until you act, and applying a preset says so. The status bar is tidier, with Offline apart and Undo as a link.
+- The queue: the selection and the active row can be seen, format chips line up, finished rows stay quiet, and a failure says why in plain words with the fix one click away. A Compress row has its own quality.
+- A long queue can be filtered, finished rows cleared (⇧⌘K) and everything cancelled (⌥⌘.).
+- Rows still arriving from Photos or another app say what they're waiting for and how to act; a file that can't become the format you picked waits in the queue for one.
+- Progress, new rows and changes of state move, unless Reduce Motion is on.
+- File, Convert, View and Help menus hold every action and shortcut, greyed out when they don't apply, with checks that follow the window.
+- One dialog for every question, with a title, Cancel as the safe default and a clear destructive answer.
+- Watch rules fold into one line with a status chip and a real switch, in the accent only while converting. A rule that stopped working looks like it, says why and offers the fix. Scan now says what it found. The rule editor shows `~` paths and its command, with Copy.
+- The preset editor shows unsaved edits, reverts them, and asks before discarding or deleting.
+- Settings explains every option, Finder & menus has two clear groups, and Engines shows a card per engine: bundled, found or missing, and what it's for.
+- History shows the first five files of a batch and "and N more", puts notes on their own line, and doesn't offer Retry where it can't.
+- The format wheel reads in two lines in its middle, shows its keys, offers your recent formats while it reads the files, and shows the choice it took before it goes. When nothing fits, a drop still lands in the queue. It offers formats for files still coming from Photos or Mail, by their type. It sits centred on the pointer, even near a screen's edge.
+- Convert with Persimmon's wheel works by keyboard and VoiceOver: arrows choose, 1–6 pick, Return converts, Esc cancels.
+- The drop window names what a drop will do and how many it added, moves by its grip and stays where you put it, hides by its ×, floats below system alerts, and lights up for a Photos drag.
+- Notifications say which file failed and why and where the work came from, and lead to History. A file the wheel or the drop window couldn't take asks for your attention, in the window or a notification. The Dock counts what's running.
+
+### Fixed
+
+- The Quality picker, Clear finished, Cancel all, "How to install prsm" and the drop window's line didn't work outside development.
+- Reveal original didn't open a watch rule's moved original.
+- Saving a preset left it marked EDITED.
+- A rule whose folder was unplugged during a conversion looked as if it were working.
+- Scan now could count a file twice, and a removed watch rule's status could come back for a moment.
+- Undoing a removed rule's batch left a stray record file behind.
+- A notification from an earlier launch could select an unrelated row.
+- A folder dropped on the wheel was counted as one file.
+- The Dock's count could stay after a batch ended.
+- Each file from a Photos drag on the wheel saved your settings again.
+
 ## [0.5.0] - 2026-11-29
 
 The beta. Persimmon reaches files where they are: watch folders, Finder's Services, the format wheel, Photos' originals, and several files at once. Please report what makes you stop trusting it.
