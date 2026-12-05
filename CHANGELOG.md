@@ -32,15 +32,10 @@ Interaction and polish. Persimmon's app now shows what it's doing and answers wh
 
 ### Fixed
 
-- The Quality picker, Clear finished, Cancel all, "How to install prsm" and the drop window's line didn't work outside development.
-- Reveal original didn't open a watch rule's moved original.
-- Saving a preset left it marked EDITED.
-- A rule whose folder was unplugged during a conversion looked as if it were working.
-- Scan now could count a file twice, and a removed watch rule's status could come back for a moment.
+- A watch rule whose folder was unplugged during a conversion looked as if it were working.
+- Scan now could start a second watcher over the first, and queue a file that was already converting.
+- A removed watch rule's status could come back for a moment.
 - Undoing a removed rule's batch left a stray record file behind.
-- A notification from an earlier launch could select an unrelated row.
-- A folder dropped on the wheel was counted as one file.
-- The Dock's count could stay after a batch ended.
 - Each file from a Photos drag on the wheel saved your settings again.
 
 ## [0.5.0] - 2026-11-29

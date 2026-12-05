@@ -209,6 +209,10 @@ pub fn confirmation(offer: &Offer, choice: Choice, files: usize) -> Option<Confi
         Choice::Queue => None,
         Choice::Cancel => return None,
     };
+    // Nothing new was added (all already queued): nothing to confirm.
+    if files == 0 {
+        return None;
+    }
     Some(Confirm {
         index,
         hub: HubText::new("ADDED", &count(files)),
@@ -612,12 +616,27 @@ pub struct Added {
     pub rows: Vec<RowView>,
     pub held: Vec<RowView>,
     pub note: Option<AddNote>,
+    /// How many files the add brought in, which the confirmation counts.
+    pub files: usize,
+}
+
+/// Add `paths` to `queue` the way `recipe` says, as the hub does.
+pub fn queue_into(queue: &mut Queue, paths: &[PathBuf], recipe: &Recipe) -> Added {
+    let before = queue.files();
+    let rows = queue.add_with(paths, recipe);
+    Added {
+        files: queue.files() - before,
+        rows,
+        held: Vec::new(),
+        note: queue.take_note(),
+    }
 }
 
 /// Add `paths` to `queue` to become `t` (a folder adds the files in it).
 /// What can't become `t` waits for a format rather than start as its
 /// default (UI-34).
 pub fn convert_into(queue: &mut Queue, paths: &[PathBuf], t: FormatId) -> Added {
+    let before = queue.files();
     let rows = queue.add_with(paths, &Recipe::Mode(QueueMode::Convert));
     let ids: Vec<_> = rows.iter().map(|r| r.id).collect();
     let mut changed = queue.set_target(&ids, t).changed;
@@ -628,6 +647,7 @@ pub fn convert_into(queue: &mut Queue, paths: &[PathBuf], t: FormatId) -> Added 
         .map(|r| changed.iter().find(|c| c.id == r.id).cloned().unwrap_or(r))
         .collect();
     Added {
+        files: queue.files() - before,
         rows,
         held,
         note: queue.take_note(),
@@ -643,7 +663,12 @@ fn act(app: &AppHandle, paths: &[PathBuf], choice: Choice, source: Source) -> us
     };
     match choice {
         Choice::Convert(t) => {
-            let Added { rows, held, note } = convert_into(&mut state.queue(), paths, t);
+            let Added {
+                rows,
+                held,
+                note,
+                files,
+            } = convert_into(&mut state.queue(), paths, t);
             // The rows first, so the window can select the one it's
             // pointed at; held files ask once, however many (UI-34).
             emit_rows(app, &rows);
@@ -654,18 +679,17 @@ fn act(app: &AppHandle, paths: &[PathBuf], choice: Choice, source: Source) -> us
             }
             change_settings(app, &state, |s| chosen(s, t));
             state.runner.start_from(source);
-            rows.len()
+            files
         }
         Choice::Queue => {
             let recipe = state.recipe();
-            let (rows, note) = {
-                let mut queue = state.queue();
-                (queue.add_with(paths, &recipe), queue.take_note())
-            };
+            let Added {
+                rows, note, files, ..
+            } = queue_into(&mut state.queue(), paths, &recipe);
             emit_rows(app, &rows);
             emit_note(app, note);
             show_main(app);
-            rows.len()
+            files
         }
         Choice::Cancel => 0,
     }
@@ -892,9 +916,35 @@ mod tests {
         );
         let added = convert_into(&mut q, std::slice::from_ref(&dir), Jpeg);
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(added.rows.len(), 3);
-        let c = confirmation(&mp4_gif(), Choice::Queue, added.rows.len()).unwrap();
+        assert_eq!(added.files, 3);
+        let c = confirmation(&mp4_gif(), Choice::Queue, added.files).unwrap();
         assert_eq!(c.hub, hub_text("ADDED", "3 FILES"));
+    }
+
+    /// Combine adds many files to one row: the confirmation counts the
+    /// files, and a drop of files already queued confirms nothing.
+    #[test]
+    fn a_combine_drop_confirms_its_files_and_a_repeat_none() {
+        let dir = std::env::temp_dir().join(format!("prsm-wheel-combine-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let paths: Vec<PathBuf> = ["a.png", "b.png", "c.png"]
+            .iter()
+            .map(|n| dir.join(n))
+            .collect();
+        for p in &paths {
+            std::fs::write(p, persimmon_corpus::PNG_1X1).unwrap();
+        }
+        let mut q = crate::queue::Queue::new(
+            Registry::builtin(),
+            persimmon_core::output::OutputPolicy::default(),
+        );
+        let combine = Recipe::Mode(QueueMode::Combine);
+        let first = queue_into(&mut q, &paths, &combine);
+        let again = queue_into(&mut q, &paths, &combine);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(first.files, 3);
+        assert_eq!(again.files, 0);
+        assert_eq!(confirmation(&mp4_gif(), Choice::Queue, 0), None);
     }
 
     #[test]

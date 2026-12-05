@@ -381,6 +381,12 @@ impl Queue {
         added
     }
 
+    /// How many files the queue holds, over all its rows (a combine row
+    /// holds several).
+    pub fn files(&self) -> usize {
+        self.rows.iter().map(|r| r.keys.len()).sum()
+    }
+
     /// What the last add has to say, once; `None` when there's nothing.
     pub fn take_note(&mut self) -> Option<AddNote> {
         let note = std::mem::take(&mut self.note);
