@@ -4,6 +4,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
+  import Mark from "./components/Mark.svelte";
   import { ms } from "./lib/motion";
   import { panelLine, panelTitle } from "./lib/panel";
   import type { PresetView, QueueMode } from "./lib/types";
@@ -44,6 +45,7 @@
   <!-- The native grip over this strip moves the panel (UI-51). -->
   <div class="grip" aria-hidden="true"><span></span><span></span><span></span></div>
   <button class="hide" type="button" aria-label="Hide Drop Window" title="Hide Drop Window ⌥⌘D" onclick={onHide}>×</button>
+  <span class="mark"><Mark size={18} /></span>
   {#key title}
     <span class="label" role={added > 0 ? "status" : undefined} in:fade={{ duration: ms("--duration-change") }}>{title}</span>
   {/key}
@@ -80,6 +82,7 @@
   .zone:hover .hide, .hide:focus-visible { opacity: 1; }
   .hide:hover { background: var(--line); color: var(--text); }
   .hide:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+  .mark { color: var(--accent); }
   .label { font-weight: 600; }
   /* The only warning that a mode set hours ago still applies: it wraps,
      never truncates (DD-78). */

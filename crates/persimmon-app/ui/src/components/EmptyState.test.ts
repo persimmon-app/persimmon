@@ -47,4 +47,11 @@ describe("EmptyState", () => {
     show();
     expect(screen.getByText("Or use the drop window, ⌥⌘D.")).toBeTruthy();
   });
+
+  it("shows the Persimmon mark, not a plus", () => {
+    const { container } = render(EmptyState, { mode: "convert", onAdd: vi.fn(), onInstallHelp: vi.fn() } as never);
+    const mark = container.querySelector(".zone svg[data-mark]")!;
+    expect(mark.getAttribute("width")).toBe("46");
+    expect(container.querySelector(".zone svg:not([data-mark])")).toBeNull();
+  });
 });

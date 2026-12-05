@@ -3,7 +3,7 @@
      in this mode, and the three ways in. -->
 <script lang="ts">
   import Button from "./Button.svelte";
-  import Icon from "./Icon.svelte";
+  import Mark from "./Mark.svelte";
   import type { QueueMode } from "../lib/types";
   let { mode, onAdd, onInstallHelp }: { mode: QueueMode; onAdd: () => void; onInstallHelp: () => void } = $props();
   /** Spec D3: each mode's headline and subline. */
@@ -18,7 +18,7 @@
 
 <div class="empty">
   <div class="zone">
-    <Icon name="add" size={24} />
+    <span class="mark"><Mark size={46} /></span>
     <p class="title">{lines[0]}</p>
     <p class="sub">{lines[1]}</p>
     <Button onclick={onAdd}>Choose files… <span class="key">⌘O</span></Button>
@@ -49,6 +49,7 @@
     padding: var(--space-6) var(--space-5); border: 1.5px dashed var(--control-border);
     border-radius: var(--radius-card); color: var(--muted); text-align: center;
   }
+  .mark { color: var(--faint); margin-bottom: var(--space-2); }
   .title { margin: 0; font-size: var(--text-section); font-weight: 600; color: var(--text); }
   .sub { margin: 0 0 var(--space-3); }
   .panel { margin: var(--space-1) 0 0; font-size: var(--text-meta); }

@@ -31,4 +31,11 @@ describe("TitleBar", () => {
     expect(bar).toContain("height: var(--titlebar)");
     expect(bar).toContain("box-sizing: border-box");
   });
+
+  it("the mark sits beside the title and drags with it", () => {
+    const { container } = render(TitleBar, { onSettings: vi.fn() });
+    const mark = container.querySelector(".title svg[data-mark]")!;
+    expect(mark.getAttribute("aria-hidden")).toBe("true");
+    expect(mark.closest("[data-tauri-drag-region]")).not.toBeNull();
+  });
 });

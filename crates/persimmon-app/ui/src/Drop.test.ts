@@ -85,4 +85,11 @@ describe("Drop window", () => {
     expect(grip).toBeTruthy();
     expect(grip?.getAttribute("aria-hidden")).toBe("true");
   });
+
+  it("shows the mark above what a drop will do", () => {
+    const { container } = render(Drop, { listenDrag: () => Promise.resolve(() => {}), onDrop: vi.fn(), running: 0 });
+    const mark = container.querySelector(".zone svg[data-mark]")!;
+    expect(mark.getAttribute("aria-hidden")).toBe("true");
+    expect(mark.compareDocumentPosition(screen.getByText("Drop here")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

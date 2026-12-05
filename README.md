@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/logo-dark.svg">
+  <img src=".github/logo-light.svg" width="96" height="96" alt="Persimmon's logo: a persimmon in three steps, outline, half-tone and solid, under a two-leaf cap">
+</picture>
+
 # Persimmon
 
 **The conversion layer for your desktop. Scriptable, offline, everywhere.**

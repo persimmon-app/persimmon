@@ -5,11 +5,12 @@
 <script lang="ts">
   import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
+  import Mark from "./Mark.svelte";
   let { onSettings }: { onSettings: () => void } = $props();
 </script>
 
 <header class="titlebar" data-tauri-drag-region>
-  <span class="title" data-tauri-drag-region>Persimmon</span>
+  <span class="title" data-tauri-drag-region><Mark size={16} />Persimmon</span>
   <span class="gear">
     <Button variant="text" size="small" ariaLabel="Settings" title="Settings (⌘,)" onclick={onSettings}><Icon name="settings" size={16} /></Button>
   </span>
@@ -23,6 +24,8 @@
     border-bottom: 1px solid var(--line); background: var(--surface);
     -webkit-user-select: none; user-select: none;
   }
-  .title { font-size: var(--text-row); font-weight: 600; color: var(--muted); }
+  .title { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-row); font-weight: 600; color: var(--muted); }
+  /* Clicks fall through the mark to the drag region. */
+  .title :global(svg) { pointer-events: none; }
   .gear { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); display: flex; }
 </style>

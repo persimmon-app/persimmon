@@ -10,6 +10,7 @@ Interaction and polish. Persimmon's app now shows what it's doing and answers wh
 
 ### Changed
 
+- Persimmon has its logo: a persimmon in three steps, from outline to solid, under a two-leaf cap. It's the app and Dock icon, and its mark is in the title bar, the empty queue, the drop window and About.
 - Every button, chip, switch and sidebar item answers hover, a press and keyboard focus, and the app uses one switch, one chip and one meaning per icon throughout. Native checkboxes and radios take Persimmon's colour.
 - The window has one title bar, with the title centred and Settings a click away, and each view has its own toolbar: the queue's, History's search and filters, and Watch folders' New rule.
 - The current mode is always checked, in the sidebar and the Convert menu. The toolbar shows the control for the rows' job, the button says what Start will do and to how many files, and changing the mode with rows queued says what changes.
