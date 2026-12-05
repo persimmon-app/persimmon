@@ -92,4 +92,10 @@ describe("Drop window", () => {
     expect(mark.getAttribute("aria-hidden")).toBe("true");
     expect(mark.compareDocumentPosition(screen.getByText("Drop here")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it("its content starts below the grip, so a wrapped line never pushes the mark under it", () => {
+    const zone = source.match(/\.zone \{[^}]*height: 100vh[^}]*\}/)![0];
+    expect(zone).toMatch(/padding: 14px var\(--space-2\) 0/);
+    expect(zone).toMatch(/line-height: 1\.3/);
+  });
 });

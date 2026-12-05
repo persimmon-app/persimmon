@@ -37,5 +37,7 @@ describe("TitleBar", () => {
     const mark = container.querySelector(".title svg[data-mark]")!;
     expect(mark.getAttribute("aria-hidden")).toBe("true");
     expect(mark.closest("[data-tauri-drag-region]")).not.toBeNull();
+    // Tauri drags only when the press lands on the region itself: the mark lets it through.
+    expect(source).toMatch(/\.title :global\(svg\) \{ pointer-events: none; \}/);
   });
 });

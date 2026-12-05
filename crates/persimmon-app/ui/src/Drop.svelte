@@ -57,7 +57,9 @@
   :global(html), :global(body) { height: 100%; background: transparent; }
   .zone {
     height: 100vh; box-sizing: border-box; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: var(--space-1); padding: 0 var(--space-2);
+    align-items: center; justify-content: center; gap: var(--space-1);
+    /* Below the grip's 14 px strip, tight enough for a line on three lines. */
+    padding: 14px var(--space-2) 0; line-height: 1.3;
     background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius-card);
     color: var(--text); font-family: var(--font-ui); -webkit-user-select: none; user-select: none; cursor: default;
     text-align: center;
