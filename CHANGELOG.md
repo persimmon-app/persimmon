@@ -4,7 +4,7 @@ Every release of Persimmon and what changed in it. The format follows [Keep a Ch
 
 ## [Unreleased]
 
-## [0.6.0] - unreleased
+## [0.6.0] - 2026-12-06
 
 Interaction and polish. Persimmon's app now shows what it's doing and answers what you do: every control has hover, pressed and focus states, the mode you're in is always visible, messages come and go, and every action is in a menu with its shortcut. `prsm` and `persimmon-core` are unchanged; their version follows the app's.
 
