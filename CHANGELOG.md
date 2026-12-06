@@ -38,6 +38,7 @@ Interaction and polish. Persimmon's app now shows what it's doing and answers wh
 - A removed watch rule's status could come back for a moment.
 - Undoing a removed rule's batch left a stray record file behind.
 - Each file from a Photos drag on the wheel saved your settings again.
+- Building `prsm` from source on macOS failed to link libvips unless `PKG_CONFIG_PATH` named Homebrew's libarchive, and setting it after a failed build didn't help. It now builds either way.
 
 ## [0.5.0] - 2026-11-29
 
